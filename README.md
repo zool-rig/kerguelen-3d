@@ -31,7 +31,7 @@ kerguelen/
 │   └── kerguelen_albedo_30.png  # couleur de base sRGB, 6000 × 6500
 ├── references/                  # images satellite pour comparer à l'œil (non versionnées)
 ├── scenes/
-│   └── kerguelen.blend          # scène Blender de visualisation
+│   └── kerguelen.blend          # scène Blender (générée par build_scene.py, non versionnée)
 ├── scripts/
 │   ├── download_data.sh         # télécharge les tuiles Copernicus
 │   ├── tif_to_usd.py            # conversion GeoTIFF métrique → maillage USD
@@ -41,7 +41,8 @@ kerguelen/
 │   ├── splat.py                 # règles → splat map (4 classes)
 │   ├── splat_to_albedo.py       # splat map + palette → albedo
 │   ├── import_modis.sh          # paysages MODIS → grille de travail
-│   └── calibrate_veg.py         # calibre la limite de végétation sur la verdure MODIS
+│   ├── calibrate_veg.py         # calibre la limite de végétation sur la verdure MODIS
+│   └── build_scene.py           # reconstruit la scène Blender (bpy)
 ├── requirements.txt
 ├── CLAUDE.md                    # contexte du projet pour Claude Code
 └── README.md
@@ -52,7 +53,8 @@ Non versionnés (voir `.gitignore`) :
 
 - `data/raw/` : données téléchargées, à ne pas modifier ;
 - `data/processed/` et `output/` : régénérés par les commandes ci-dessous ;
-- `references/` et `data/raw/TAAF/` : images de tiers, pour usage personnel.
+- `references/` et `data/raw/TAAF/` : images de tiers, pour usage personnel ;
+- `scenes/*.blend` : reconstruits par `scripts/build_scene.py`.
 
 ## Installation
 
@@ -239,6 +241,20 @@ corrélation de Spearman entre notre part de végétation et PC1, par blocs de 2
 200 m et 1,5 m/km (Spearman 0,725 → 0,758). La végétation couvre alors ~46 % du sol
 hors lacs : le NDVI compte aussi la végétation rase et brune (Azorella, Acaena), d'où
 sa couleur brun-olive dans l'albedo.
+
+### 8. Scène Blender
+
+```bash
+blender -b --python scripts/build_scene.py      # écrit scenes/kerguelen.blend (~4 s)
+blender --python scripts/build_scene.py         # ouvre la scène sans l'écrire
+```
+
+Part d'une scène vide et reconstruit : l'import de `kerguelen.usdc` (normales du fichier
+importées comme normales personnalisées), le matériau (albedo sRGB, normal map
+tangente sur la UV `st`, rugosité 0,9 → 0,05 pilotée par le masque d'eau via un
+*Map Range*), un soleil rasant venant du nord-ouest, un World bleu-gris faible et un
+clipping de 1 m à 500 km. Réécrit `scenes/kerguelen.blend` : faire les réglages durables
+dans le script plutôt que dans le `.blend`.
 
 ## Source des données
 

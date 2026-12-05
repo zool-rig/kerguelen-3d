@@ -13,7 +13,8 @@ output/
 # Images de tiers, pour usage personnel uniquement (non redistribuables)
 references/
 
-# Blender : sauvegardes automatiques
+# Blender : la scène est reconstruite par scripts/build_scene.py
+*.blend
 *.blend1
 *.blend2
 
