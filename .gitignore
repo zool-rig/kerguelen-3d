@@ -1,0 +1,21 @@
+# Environnement Python
+.venv/
+__pycache__/
+*.pyc
+
+# Données brutes : téléchargées (scripts/download_data.sh, ou à la main, voir README)
+data/raw/
+
+# Données intermédiaires et sorties : régénérées par les scripts
+data/processed/
+output/
+
+# Images de tiers, pour usage personnel uniquement (non redistribuables)
+references/
+
+# Blender : sauvegardes automatiques
+*.blend1
+*.blend2
+
+# Fichiers annexes créés par GDAL à côté des images
+*.aux.xml

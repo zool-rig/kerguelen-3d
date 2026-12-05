@@ -1,0 +1,259 @@
+# Kerguelen : MNT → maillage USD
+
+Construction d'un maillage 3D (USD) des îles Kerguelen à partir des tuiles
+Copernicus DEM GLO-30 (pixel d'environ 30 m), avec normal map et texture procédurale
+(neige, roche, éboulis, végétation, lacs) calée sur des données réelles.
+
+Le dépôt ne contient que le code et la documentation : les données brutes se
+téléchargent (voir « Installation »), tout le reste se régénère avec les scripts.
+
+## Organisation
+
+```
+kerguelen/
+├── data/
+│   ├── raw/
+│   │   ├── copernicus/          # tuiles Copernicus DEM d'origine (WGS 84, degrés)
+│   │   │   └── Copernicus_DSM_COG_10_S{49,50}_00_E0{68,69,70}_00_DEM.tif
+│   │   ├── inrae/               # rapport de classification de la végétation (PDF)
+│   │   ├── modis_landscapes/    # 5 paysages radiométriques MODIS (shapefile + ACP NDVI)
+│   │   └── TAAF/                # exports PNG du serveur cartographique des TAAF (référence visuelle)
+│   └── processed/
+│       ├── kerguelen.vrt        # mosaïque virtuelle des 5 tuiles (pointe vers ../raw/copernicus/)
+│       ├── kerguelen_local_120.tif  # MNT reprojeté en mètres, pixel de 120 m (maillage)
+│       ├── kerguelen_local_30.tif   # même emprise, pixel de 30 m (normal map, texture)
+│       └── derived/                 # couches dérivées du MNT 30 m (pente, exposition, TPI…)
+├── output/
+│   ├── kerguelen.usdc           # maillage USD généré
+│   ├── kerguelen_normal_30.png  # normal map tangente 16 bits, 6000 × 6500
+│   ├── kerguelen_splat_30.png   # splat map RGBA : neige, roche, éboulis, végétation
+│   ├── kerguelen_water_30.png   # masque d'eau des lacs, bords adoucis
+│   └── kerguelen_albedo_30.png  # couleur de base sRGB, 6000 × 6500
+├── references/                  # images satellite pour comparer à l'œil (non versionnées)
+├── scenes/
+│   └── kerguelen.blend          # scène Blender de visualisation
+├── scripts/
+│   ├── download_data.sh         # télécharge les tuiles Copernicus
+│   ├── tif_to_usd.py            # conversion GeoTIFF métrique → maillage USD
+│   ├── dem_to_normalmap.py      # normal map du MNT 30 m pour le maillage 120 m
+│   ├── derive_layers.sh         # couches dérivées (GDAL), appelle derive_layers.py
+│   ├── derive_layers.py         # northness / eastness, TPI multi-échelle
+│   ├── splat.py                 # règles → splat map (4 classes)
+│   ├── splat_to_albedo.py       # splat map + palette → albedo
+│   ├── import_modis.sh          # paysages MODIS → grille de travail
+│   └── calibrate_veg.py         # calibre la limite de végétation sur la verdure MODIS
+├── requirements.txt
+├── CLAUDE.md                    # contexte du projet pour Claude Code
+└── README.md
+```
+
+Versionnés dans git : `scripts/`, la documentation et `requirements.txt`.
+Non versionnés (voir `.gitignore`) :
+
+- `data/raw/` : données téléchargées, à ne pas modifier ;
+- `data/processed/` et `output/` : régénérés par les commandes ci-dessous ;
+- `references/` et `data/raw/TAAF/` : images de tiers, pour usage personnel.
+
+## Installation
+
+```bash
+uv venv && uv pip install -r requirements.txt      # ou : python -m venv .venv && pip install -r requirements.txt
+source .venv/bin/activate
+scripts/download_data.sh                           # tuiles Copernicus (~42 Mo)
+```
+
+Il faut aussi les outils en ligne de commande GDAL ≥ 3.8 (`gdalbuildvrt`, `gdalwarp`,
+`gdaldem`, `gdal_calc.py`, `gdal_proximity.py`, `gdal_sieve.py`, `gdal_rasterize`,
+`ogr2ogr`).
+
+Les deux jeux de Recherche Data Gouv bloquent les téléchargements automatiques : les
+récupérer à la main dans un navigateur.
+
+- `data/raw/modis_landscapes/` : tous les fichiers de https://doi.org/10.57745/2E1IKK
+  (nécessaire pour l'étape 7) ;
+- `data/raw/inrae/` : le PDF de https://doi.org/10.57745/BIZOOT (documentation des
+  classes de végétation, pas utilisé par les scripts).
+
+## Chaîne de traitement
+
+Toutes les commandes se lancent depuis la racine du dépôt.
+
+### 1. Mosaïque des tuiles
+
+```bash
+cd data/processed
+gdalbuildvrt kerguelen.vrt ../raw/copernicus/*.tif
+cd ../..
+```
+
+Le VRT stocke des chemins relatifs à son propre emplacement : il doit rester
+dans `data/processed/`, sinon il faut le régénérer.
+
+### 2. Reprojection en mètres
+
+Projection transverse de Mercator locale centrée sur l'archipel
+(lat. -49,35°, long. 69,5°), pixel de 120 m :
+
+```bash
+gdalwarp -overwrite \
+  -t_srs "+proj=tmerc +lat_0=-49.35 +lon_0=69.5 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m" \
+  -tr 120 120 -te -90000 -85000 90000 110000 \
+  -r bilinear -dstnodata -9999 \
+  data/processed/kerguelen.vrt data/processed/kerguelen_local_120.tif
+```
+
+Sans `-overwrite`, gdalwarp écrit dans le fichier existant et garde son
+ancienne emprise. Toujours reprojeter depuis le `.vrt`, jamais depuis un `.tif`
+déjà reprojeté (sinon on rééchantillonne deux fois).
+
+### 3. Maillage USD
+
+```bash
+python scripts/tif_to_usd.py data/processed/kerguelen_local_120.tif output/kerguelen.usdc
+```
+
+Options utiles :
+
+| Option        | Défaut      | Effet                                                         |
+|---------------|-------------|---------------------------------------------------------------|
+| `--exag`      | `1`         | exagération verticale                                         |
+| `--sea-level` | `1`         | altitude (m) du trait de côte ; les cellules sont découpées le long de cette ligne |
+| `--step`      | `1`         | ne garder qu'un pixel sur N, pour un aperçu rapide            |
+| `--name`      | `Kerguelen` | nom du prim racine                                            |
+
+Préférer `.usdc` (binaire, ~17 Mo) ; `.usda` seulement pour inspecter, avec `--step 8`.
+
+Conventions du maillage : 1 unité = 1 m, axe vertical Y, X vers l'est,
+-Z vers le nord. Les sommets sont au centre des pixels et les UV valent
+`u = (i + 0.5) / cols`, `v = 1 - (j + 0.5) / rows` : u et v vont de 0 à 1
+**bord à bord** sur l'emprise `-te`. Toute texture reprojetée avec les mêmes
+`-t_srs` et `-te`, quelle que soit sa résolution, s'aligne donc sur le maillage.
+
+Le maillage porte des **normales lissées par sommet** (`normals`, interpolation
+`vertex`), calculées depuis le gradient du MNT comme dans `dem_to_normalmap.py`.
+Pas besoin de *Shade Smooth* dans Blender : ce sont les normales qu'attend la normal map.
+
+### 4. Normal map
+
+Détail du relief à 30 m, appliqué au maillage à 120 m (bake haute → basse
+résolution fait en numpy). D'abord le MNT à 30 m, même projection, même emprise :
+
+```bash
+gdalwarp -overwrite \
+  -t_srs "+proj=tmerc +lat_0=-49.35 +lon_0=69.5 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m" \
+  -tr 30 30 -te -90000 -85000 90000 110000 \
+  -r bilinear -dstnodata -9999 -co COMPRESS=DEFLATE -co PREDICTOR=3 -co TILED=YES \
+  data/processed/kerguelen.vrt data/processed/kerguelen_local_30.tif
+
+python scripts/dem_to_normalmap.py \
+  data/processed/kerguelen_local_30.tif data/processed/kerguelen_local_120.tif \
+  output/kerguelen_normal_30.png
+```
+
+- Espace **tangent**, convention **OpenGL** (vert = +v = nord) : Blender et Godot.
+  Dans Maya, régler le bump 2D sur *Tangent Space Normals*.
+- Le repère tangent est celui du maillage 120 m (T = est, B = nord, N = normale
+  du maillage interpolée) : la map ne contient que le détail que le maillage
+  n'a pas. Elle n'est donc valable que pour le maillage généré depuis
+  `kerguelen_local_120.tif`, avec le même `--exag` (option du script, défaut 1).
+- Mer et nodata : normale plate (0,5 ; 0,5 ; 1).
+- Dans Blender, charger l'image en *Non-Color*. Environ 25 s et 3 Go de RAM.
+
+### 5. Couches dérivées (entrées de la texture procédurale)
+
+```bash
+scripts/derive_layers.sh        # ~25 s, nécessite le MNT 30 m de l'étape 4
+```
+
+Toutes dans `data/processed/derived/`, en GeoTIFF sur la grille du MNT 30 m
+(6000 × 6500, alignées sur la normal map et les UV). Nodata = -9999.
+
+| Fichier | Contenu | Outil |
+|---|---|---|
+| `land.tif` | 1 = terre (altitude > `SEA_LEVEL`, défaut 1 m), 0 = mer ou nodata | `gdal_calc.py` |
+| `slope.tif` | pente en degrés | `gdaldem slope` |
+| `aspect.tif` | exposition en degrés, 0 = nord, sens horaire ; plat = nodata | `gdaldem aspect` |
+| `northness.tif` | cos(aspect)·sin(pente) : +1 versant raide face au nord (ensoleillé dans l'hémisphère sud), 0 sur le plat | `derive_layers.py` |
+| `eastness.tif` | sin(aspect)·sin(pente) : +1 face à l'est, -1 face à l'ouest (vents dominants) | `derive_layers.py` |
+| `tpi_90.tif` | altitude - moyenne des 8 voisins (m) : > 0 crêtes, < 0 creux | `gdaldem TPI` |
+| `tpi_300.tif`, `tpi_1500.tif` | idem sur des carrés de 630 m et 3 030 m | `derive_layers.py` |
+| `coast_dist.tif` | distance à la mer la plus proche (m), 0 en mer | `gdal_proximity.py` |
+| `lakes_raw.tif` | 1 = pixel dont les 8 voisins ont exactement la même altitude (plan d'eau aplani par Copernicus), dilaté d'un pixel | `derive_layers.py` |
+| `lakes.tif` | `lakes_raw` sans les groupes de moins de 20 pixels (1,8 ha) ; ~190 km² de lacs | `gdal_sieve.py` |
+
+Le nord de `aspect` est celui de la grille tmerc ; il s'écarte du vrai nord de
+moins de 1,5° sur l'emprise. Les lacs et autres zones plates n'ont pas
+d'exposition (`aspect` en nodata, `northness` et `eastness` à 0).
+
+### 6. Splat map et albedo
+
+```bash
+python scripts/splat.py             # règles → output/kerguelen_splat_30.png (~15 s)
+python scripts/splat_to_albedo.py   # palette → output/kerguelen_albedo_30.png (~12 s)
+```
+
+- **Splat map** : RGBA 8 bits, R = neige/glace, G = roche, B = éboulis/désert de froid,
+  A = végétation. Les 4 canaux font 255 au total sur terre, 0 en mer. Chaque classe est un
+  produit de `smoothstep` sur les couches dérivées (« ET »), combinés par `np.maximum`
+  (« OU »). Les seuils sont des points de départ à calibrer (RGI pour la glace, INRAE
+  pour la végétation).
+- **Lacs** : `splat.py` écrit aussi `output/kerguelen_water_30.png`, un masque d'eau
+  8 bits tiré de `lakes.tif` et adouci (flou de sigma ≈ 1,4 px puis `smoothstep` autour
+  de 0,5) pour effacer les marches d'escalier des pixels. Sur terre, splat map + eau =
+  255. L'albedo y fond `LAKE_COLOR`. Le masque peut aussi piloter la rugosité dans
+  Blender (Non-Color) ou servir d'eau pour la simulation.
+- **Calage** : les paramètres sont regroupés dans `PARAMS`, en tête de `splat.py`.
+  `SNOW_LINE`, `SNOW_LINE_PER_KM` et `COAST_FRINGE` ont été ajustés à l'œil sur les
+  images de `references/` (700 m / 3 m par km donne la fin de l'été ; 600 / 4 une saison
+  plus enneigée). `VEG_LINE` et `VEG_LINE_PER_KM` sont calibrés sur MODIS (étape 7).
+- **Albedo** : couleurs de `PALETTE` mélangées en linéaire, plus une légère variation de
+  luminosité (`VARIATION`). Éboulis et végétation sont mesurés sur une image satellite :
+  l'île est brun-kaki vue d'en haut, le vert franc y est rare. La mer est remplie avec la couleur de la végétation pour
+  éviter un liseré sombre au trait de côte (le maillage ne la couvre pas).
+- Blender : albedo en **sRGB** sur *Base Color*. Splat map en *Non-Color*, avec
+  l'*Alpha mode* sur **Channel Packed** (sinon le canal végétation est pris pour de la
+  transparence).
+
+### 7. Référence de végétation : paysages MODIS
+
+```bash
+scripts/import_modis.sh
+```
+
+Ramène le jeu de Lemettais et al. (2025) sur la grille : `ogr2ogr` reprojette le
+shapefile, `gdal_rasterize` le convertit en raster (`modis_landscapes.tif`, classes 1 à 5,
+0 hors carte), `gdalwarp` reprojette l'ACP du NDVI (`modis_pca.tif`, 4 bandes). Pour des
+classes, jamais de `-r bilinear` : on rasterise, ou on utilise `-r near` / `-r mode`.
+
+Les 5 classes viennent d'un regroupement automatique et n'ont pas de nom. La bande 1 de
+l'ACP (PC1) mesure la verdure moyenne : corrélation -0,71 avec l'altitude. Les glaciers
+et les hautes terres (~800 km², altitude médiane 520 m) sont hors carte.
+
+```bash
+python scripts/calibrate_veg.py     # ~3 min, n'écrit rien
+```
+
+Cherche `VEG_LINE` et `VEG_LINE_PER_KM` (dans `PARAMS` de `splat.py`) qui maximisent la
+corrélation de Spearman entre notre part de végétation et PC1, par blocs de 240 m
+(échelle MODIS), sur les blocs presque entièrement terrestres. Résultat retenu :
+200 m et 1,5 m/km (Spearman 0,725 → 0,758). La végétation couvre alors ~46 % du sol
+hors lacs : le NDVI compte aussi la végétation rase et brune (Azorella, Acaena), d'où
+sa couleur brun-olive dans l'albedo.
+
+## Source des données
+
+Copernicus DEM GLO-30, © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH
+2014-2018, fourni dans le cadre du programme Copernicus.
+
+Classification de la végétation des îles Kerguelen, version 6.0 : Fourcy D., Lebouvier M.,
+Chapuis J.-L. (2023), INRAE / Recherche Data Gouv, doi:10.57745/BIZOOT, licence
+Etalab 2.0. Rapport PDF (typologie de 53 classes), dans `data/raw/inrae/`.
+
+Five Radiometric Landscapes of Kerguelen Islands : Lemettais L., Masson E., Fourcy D.
+et al. (2025), Recherche Data Gouv, doi:10.57745/2E1IKK, accès ouvert (licence exacte à
+vérifier sur la page du jeu). MODIS MOD13Q1 NDVI 250 m, 2003-2022.
+
+Images de référence dans `references/` (NASA, Google Maps) et exports du serveur
+cartographique des TAAF dans `data/raw/TAAF/` (© contributeurs OpenStreetMap, SRTM,
+TAAF ; style OpenTopoMap CC BY-SA) : utilisés seulement pour comparer à l'œil, ni
+versionnés ni redistribués.
