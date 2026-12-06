@@ -179,7 +179,7 @@ def vertex_normals(heights, valid, vj, vi, px, py, exag):
     return np.stack([n[:, 0], n[:, 2], -n[:, 1]], axis=1).astype(np.float32)
  
  
-def write_usd(path, points, face_counts, face_indices, uvs, normals, name):
+def write_usd(path, points, face_counts, face_indices, uvs, normals, name, udim=()):
     stage = Usd.Stage.CreateNew(path)
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
     UsdGeom.SetStageMetersPerUnit(stage, UsdGeom.LinearUnits.meters)
@@ -205,6 +205,14 @@ def write_usd(path, points, face_counts, face_indices, uvs, normals, name):
         "st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex
     )
     st.Set(Vt.Vec2fArray.FromNumpy(uvs))
+    # UV des textures UDIM (hires_textures.py) : st × f, l'île couvre [0, f] et chaque
+    # carré unité tombe sur sa tuile. Écrites dans le maillage plutôt que calculées dans
+    # le shader (UsdTransform2d) : Storm 24.11 ne compile pas UsdTransform2d + UDIM, et
+    # glTF / Godot n'ont de toute façon que des jeux d'UV.
+    for f in udim:
+        UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
+            f"st_x{f}", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex
+        ).Set(Vt.Vec2fArray.FromNumpy(np.ascontiguousarray(uvs * f)))
  
     stage.GetRootLayer().Save()
     return lo, hi
@@ -221,6 +229,8 @@ def main():
     parser.add_argument("--step", type=int, default=1,
                         help="ne garder qu'un pixel sur N, pour un aperçu rapide (défaut 1)")
     parser.add_argument("--name", default="Kerguelen", help="nom du prim racine")
+    parser.add_argument("--udim", type=int, nargs="*", default=[3, 4], metavar="F",
+                        help="facteurs UDIM : primvars st_xF = st × F (défaut 3 4 ; aucun : --udim)")
     args = parser.parse_args()
  
     heights, valid, transform = read_dem(args.input)
@@ -230,7 +240,7 @@ def main():
     points, counts, indices, uvs, normals = build_mesh(
         heights, valid, transform, args.sea_level, args.exag, max(args.step, 1)
     )
-    lo, hi = write_usd(args.output, points, counts, indices, uvs, normals, args.name)
+    lo, hi = write_usd(args.output, points, counts, indices, uvs, normals, args.name, args.udim)
  
     print(f"Maillage : {len(points):,} sommets, {len(counts):,} faces".replace(",", " "))
     print(f"Emprise : X {lo[0]:.0f} à {hi[0]:.0f} m, Z {lo[2]:.0f} à {hi[2]:.0f} m, "

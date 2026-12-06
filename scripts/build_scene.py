@@ -19,7 +19,7 @@ Prérequis : output/kerguelen.usda (assemble_usd.py, appelé par build_lods.sh) 
 fichiers qu'il référence.
 
 Ce que fait l'import USD de Blender (5.3) du matériau : UsdUVTexture → Image Texture
-(UDIM compris), UsdTransform2d → Mapping, scale / bias → Multiply Add, normal map →
+(UDIM compris), jeux d'UV st_xF → UV Map, scale / bias → Multiply Add, normal map →
 nœud Normal Map. Il laisse le filtrage en Linear : le script passe les images en
 bicubique (Cubic), pour que les texels s'arrondissent vus de près.
 

@@ -143,10 +143,10 @@ Pour chaque résolution N, `build_lods.sh` reprojette le MNT depuis le `.vrt`
 
 | LOD | Grille | Sommets | `.usdc` |
 |---|---|---|---|
-| 30 m | 6000 × 6500 | 8,1 M | 262 Mo |
-| 60 m | 3000 × 3250 | 2,1 M | 67 Mo |
-| 120 m | 1500 × 1625 | 0,54 M | 18 Mo |
-| 600 m | 300 × 325 | 27 k | 0,9 Mo |
+| 30 m | 6000 × 6500 | 8,1 M | 392 Mo |
+| 60 m | 3000 × 3250 | 2,1 M | 101 Mo |
+| 120 m | 1500 × 1625 | 0,54 M | 26 Mo |
+| 600 m | 300 × 325 | 27 k | 1,3 Mo |
 
 - **variantSet** pour choisir une version (les sublayers, eux, s'empilent) ;
   **payload** pour ne lire un maillage que s'il est sélectionné et chargé
@@ -167,7 +167,7 @@ Pour chaque résolution N, `build_lods.sh` reprojette le MNT depuis le `.vrt`
 | `Albedo` | `UsdUVTexture`, sRGB | → `diffuseColor` |
 | `Water` | `UsdUVTexture`, raw | `r` → `roughness`, scale −0,85 / bias 0,9 : 0,9 (terre) → 0,05 (lac) |
 | `Normal` | `UsdUVTexture`, raw | → `normal`, scale 2 / bias −1 ; défini dans le variant `lod` (pas au LOD 30) |
-| `UdimSt` | `UsdTransform2d` | `st` × f, variants `tex10m` (f = 3) et `tex7m5` (f = 4) seulement |
+| `UdimSt` | `UsdPrimvarReader_float2` | primvar `st_x3` / `st_x4`, variants `tex10m` et `tex7m5` seulement |
 
 UsdPreviewSurface n'a pas de *Map Range* : les remappages passent par les entrées
 `scale` / `bias` de `UsdUVTexture` (sortie = texture × scale + bias). Chaque variant
@@ -191,6 +191,7 @@ Options utiles :
 | `--sea-level` | `1`         | altitude (m) du trait de côte ; les cellules sont découpées le long de cette ligne |
 | `--step`      | `1`         | ne garder qu'un pixel sur N, pour un aperçu rapide            |
 | `--name`      | `Kerguelen` | nom du prim racine                                            |
+| `--udim`      | `3 4`       | primvars `st_xF` = `st` × F pour les textures UDIM ; `--udim` seul : aucune |
 
 Préférer `.usdc` (binaire) ; `.usda` seulement pour inspecter, avec `--step 8`.
 
@@ -313,10 +314,14 @@ la limite des neiges et le pied des parois deviennent des courbes lisses. Avec
   texture GPU (16 384 px). Elle est découpée en f × f tuiles de 6000 × 6500 px,
   `output/udim/kerguelen_{albedo,water,splat}_x{f}.<UDIM>.png`.
 - **Numérotation UDIM** : tuile 1001 + a + 10 b, a = colonne (0 à l'ouest), b = rangée
-  (0 au sud). Les UV `st` du maillage ne changent pas : le shader les multiplie par f
-  (nœud *Vector Math › Scale* dans Blender, `UsdTransform2d` dans un matériau USD).
+  (0 au sud). Les maillages portent, en plus de `st` (0 à 1), les primvars `st_x3` et
+  `st_x4` = `st` × f (`tif_to_usd.py --udim`), sur lesquelles chaque carré unité tombe
+  sur sa tuile. Calculer `st` × f dans le shader (`UsdTransform2d`) serait plus léger,
+  mais Storm 24.11 (usdview) ne compile pas `UsdTransform2d` combiné à une texture
+  UDIM, et glTF / Godot n'ont que des jeux d'UV. Coût : +50 % sur les `.usdc`.
 - **Limites** : la normal map reste à 30 m. Le filtrage ne traverse pas les bords de
-  tuile, d'où une couture possible d'un texel (7,5 m), à peine visible.
+  tuile, d'où une couture possible d'un texel, visible en vue lointaine dans usdview
+  au facteur 4 (ligne fine sur la calotte Cook).
 
 ### 7. Référence de végétation : paysages MODIS
 
@@ -396,7 +401,8 @@ blender --python scripts/build_scene.py                          # ouvre la scè
 Part d'une scène vide et importe `kerguelen.usda` avec les variants demandés : maillage
 (normales du fichier importées comme normales personnalisées) et matériau
 UsdPreviewSurface. L'import de Blender 5.3 traduit tout le matériau : UDIM,
-`UsdTransform2d` → *Mapping*, scale / bias → *Multiply Add*, normal map → *Normal Map*.
+jeux d'UV `st_xF` → *UV Map*, scale / bias → *Multiply Add*, normal map → *Normal Map*
+(sur `st`, l'UV active, qui sert aussi aux tangentes).
 Le script n'ajoute que ce que l'USD ne décrit pas : filtrage bicubique des textures
 (*Cubic*, moins de marches vues de près ; l'import les laisse en *Linear*), un soleil
 rasant venant du nord-ouest, un World bleu-gris faible, un clipping de 1 m à 500 km et

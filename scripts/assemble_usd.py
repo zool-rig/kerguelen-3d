@@ -10,7 +10,7 @@
       Looks/Terrain              Material
         Surface                  UsdPreviewSurface
         StReader                 UsdPrimvarReader_float2, primvar st
-        UdimSt                   UsdTransform2d, st × f (variants tex10m / tex7m5 seulement)
+        UdimSt                   UsdPrimvarReader_float2, primvar st_x3 / st_x4 (variants UDIM)
         Albedo                   UsdUVTexture sRGB → diffuseColor
         Water                    UsdUVTexture raw, r → roughness (scale / bias : 0,9 → 0,05)
         Normal                   UsdUVTexture raw → normal (variant lod, absente au LOD 30)
@@ -27,9 +27,11 @@ intermédiaire.
 Le matériau est commun ; chaque variant n'ajoute que ce qui dépend de lui :
     - lod : la normal map, propre au maillage (elle encode l'écart entre le relief 30 m
       et la normale du maillage) ; au LOD 30, pas de nœud Normal du tout ;
-    - textures : les fichiers albedo / eau et, en UDIM, le facteur des UV. Les UV du
-      maillage vont de 0 à 1 ; UdimSt les multiplie par f pour que chaque carré unité
-      tombe sur sa tuile (<UDIM> dans le chemin, voir hires_textures.py).
+    - textures : les fichiers albedo / eau et, en UDIM, le jeu d'UV. st va de 0 à 1 ;
+      tif_to_usd.py écrit aussi st_x3 et st_x4 (st × f), où chaque carré unité tombe sur
+      sa tuile (<UDIM> dans le chemin, voir hires_textures.py). UdimSt les lit.
+      Pas de UsdTransform2d (st × f dans le shader) : Storm 24.11 (usdview) ne compile
+      pas UsdTransform2d combiné à une texture UDIM.
 UsdPreviewSurface n'a pas de nœud « Map Range » : le remappage eau → rugosité et la
 normal map [0, 1] → [-1, 1] passent par les entrées scale / bias de UsdUVTexture
 (sortie = texture × scale + bias).
@@ -137,14 +139,12 @@ def add_normal_map(stage, surface, reader, rel):
 
 
 def set_textures(stage, reader, factor, albedo_rel, water_rel):
-    """Fichiers albedo / eau et UV (directes, ou × f en UDIM)."""
+    """Fichiers albedo / eau et UV (st, ou st_xF en UDIM)."""
     st_source, st_output = reader, "result"
     if factor > 1:
         udim = UsdShade.Shader.Define(stage, f"{MAT}/UdimSt")
-        udim.CreateIdAttr("UsdTransform2d")
-        udim.CreateInput("in", Sdf.ValueTypeNames.Float2).ConnectToSource(
-            reader.ConnectableAPI(), "result")
-        udim.CreateInput("scale", Sdf.ValueTypeNames.Float2).Set(Gf.Vec2f(factor, factor))
+        udim.CreateIdAttr("UsdPrimvarReader_float2")
+        udim.CreateInput("varname", Sdf.ValueTypeNames.String).Set(f"st_x{factor}")
         udim.CreateOutput("result", Sdf.ValueTypeNames.Float2)
         st_source = udim
     for name, rel in (("Albedo", albedo_rel), ("Water", water_rel)):

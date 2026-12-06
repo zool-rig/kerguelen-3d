@@ -13,8 +13,8 @@ en f x f tuiles de 6000 x 6500 px (la taille de la grille 30 m), au-delà de la 
 d'une texture GPU (16 384 px). Convention UDIM :
     tuile 1001 + a + 10 b, a = colonne (0 à l'ouest), b = rangée (0 au sud)
     elle couvre u dans [a, a + 1], v dans [b, b + 1] des UV st multipliées par f.
-Les UV du maillage (0 à 1 sur l'emprise) restent inchangées : le shader les multiplie
-par f (nœud Mapping dans Blender, UsdTransform2d dans l'USD).
+Les maillages portent ces UV toutes faites : primvars st_x3 / st_x4 = st × f, écrites
+par tif_to_usd.py (st reste de 0 à 1 sur l'emprise).
 
 Sorties, dans output/udim/ :
     kerguelen_albedo_x{f}.<UDIM>.png   sRGB, 3 canaux
