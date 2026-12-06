@@ -8,9 +8,12 @@ Usage (depuis la racine du dépôt) :
     blender -b --python scripts/build_scene.py                 # écrit scenes/kerguelen.blend
     blender -b --python scripts/build_scene.py -- autre.blend  # ou un autre fichier
     blender -b --python scripts/build_scene.py -- --udim 4     # albedo et eau en UDIM 7,5 m
+    blender -b --python scripts/build_scene.py -- --lod 60     # maillage 60 m (défaut 120)
     blender --python scripts/build_scene.py                    # ouvre la scène sans l'écrire
+                                                               # (fermer le splash : Échap)
 
-Prérequis : output/kerguelen.usdc, output/kerguelen_{albedo,normal,water}_30.png ;
+Prérequis : output/kerguelen.usda et ses LOD (build_lods.sh),
+output/kerguelen_{albedo,water}_30.png ;
 avec --udim f, output/udim/kerguelen_{albedo,water}_x{f}.<UDIM>.png (hires_textures.py).
 
 Les textures sont filtrées en bicubique (Cubic) : vues de près, les texels de 30 m
@@ -25,18 +28,25 @@ garde l'ancienne version en kerguelen.blend1).
 import argparse
 import math
 import sys
+import tempfile
 from pathlib import Path
 
 import bpy
+from mathutils import Euler, Vector
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "output"
-USD = OUTPUT / "kerguelen.usdc"
+USD = OUTPUT / "kerguelen.usda"           # racine : variantSet lod (assemble_usd.py)
 TEXTURES = {
     "albedo": OUTPUT / "kerguelen_albedo_30.png",
-    "normal": OUTPUT / "kerguelen_normal_30.png",
     "water": OUTPUT / "kerguelen_water_30.png",
 }
+
+
+def normal_map(lod):
+    """Normal map propre au maillage du LOD (aucune au LOD 30 : elle serait plate)."""
+    return None if lod == 30 else OUTPUT / f"kerguelen_normal_30_lod{lod}.png"
+
 UDIM_DIR = OUTPUT / "udim"
 DEFAULT_BLEND = ROOT / "scenes" / "kerguelen.blend"
 
@@ -52,6 +62,8 @@ def parse_args():
     mode -b, rien en mode interactif) et facteur UDIM."""
     ap = argparse.ArgumentParser(prog="build_scene.py")
     ap.add_argument("blend", nargs="?", help="fichier .blend à écrire")
+    ap.add_argument("--lod", type=int, default=120, metavar="N",
+                    help="résolution du maillage : variant lodN de kerguelen.usda (défaut 120)")
     ap.add_argument("--udim", type=int, metavar="F",
                     help="albedo et eau en tuiles UDIM au facteur F (hires_textures.py)")
     args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
@@ -68,8 +80,9 @@ def udim_tiles(key, factor):
             for p in sorted(UDIM_DIR.glob(f"kerguelen_{key}_x{factor}.1*.png"))}
 
 
-def check_inputs(udim):
-    missing = [p for p in [USD, *TEXTURES.values()] if not p.exists()]
+def check_inputs(udim, lod):
+    lod_files = [OUTPUT / f"terrain_lod{lod}.usdc", normal_map(lod)]
+    missing = [p for p in [USD, *TEXTURES.values(), *lod_files] if p and not p.exists()]
     if udim:
         for key in ("albedo", "water"):
             if len(udim_tiles(key, udim)) != udim * udim:
@@ -79,11 +92,39 @@ def check_inputs(udim):
                  + "\n  ".join(str(p.relative_to(ROOT)) for p in missing))
 
 
-def import_terrain():
-    # L'import USD convertit le repère Y-up de l'USD en Z-up Blender (rotation de 90°
-    # autour de X sur l'objet) et reprend les normales du fichier comme normales
-    # personnalisées : pas besoin de « Shade Smooth ».
-    bpy.ops.wm.usd_import(filepath=str(USD))
+def import_terrain(lod):
+    # L'import USD de Blender ne propose pas de choisir un variant : il suit la sélection
+    # enregistrée dans le fichier. On importe donc un petit calque temporaire qui
+    # sous-calque la racine et change seulement la sélection (un « opinion » plus fort).
+    # Les métadonnées de scène (upAxis, metersPerUnit) sont lues sur le calque racine
+    # ouvert : il faut les répéter ici.
+    # L'import convertit le repère Y-up en Z-up Blender (rotation de 90° autour de X sur
+    # l'objet) et reprend les normales du fichier comme normales personnalisées : pas
+    # besoin de « Shade Smooth ».
+    with tempfile.NamedTemporaryFile("w", suffix=".usda", delete=False) as f:
+        f.write(f"""#usda 1.0
+(
+    defaultPrim = "Kerguelen"
+    metersPerUnit = 1
+    upAxis = "Y"
+    subLayers = [@{USD.as_posix()}@]
+)
+
+over "Kerguelen" (variants = {{ string lod = "lod{lod}" }})
+{{
+}}
+""")
+    # En mode interactif, read_homefile() recrée le gestionnaire de fenêtres et
+    # le contexte du script perd sa fenêtre : l'opérateur d'import, qui en exige une,
+    # refuse de tourner (poll() failed). On lui redonne la première fenêtre. En mode -b,
+    # il n'y a pas de fenêtre et l'opérateur n'en a pas besoin.
+    windows = bpy.context.window_manager.windows
+    if windows and bpy.context.window is None:
+        with bpy.context.temp_override(window=windows[0]):
+            bpy.ops.wm.usd_import(filepath=f.name)
+    else:
+        bpy.ops.wm.usd_import(filepath=f.name)
+    Path(f.name).unlink()
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if len(meshes) != 1:
         sys.exit(f"Un seul maillage attendu dans {USD.name}, trouvé : {[o.name for o in meshes]}")
@@ -103,13 +144,13 @@ def load_udim(key, factor):
     return img
 
 
-def image_node(nodes, key, colorspace, location, udim=None):
+def image_node(nodes, key, colorspace, location, udim=None, path=None):
     node = nodes.new("ShaderNodeTexImage")
     node.name = node.label = key
     if udim:
         node.image = load_udim(key, udim)
     else:
-        node.image = bpy.data.images.load(str(TEXTURES[key]), check_existing=True)
+        node.image = bpy.data.images.load(str(path or TEXTURES[key]), check_existing=True)
     node.image.colorspace_settings.name = colorspace
     node.interpolation = "Cubic"   # texels arrondis vus de près (Linear : marches)
     node.extension = "EXTEND"      # pas de mélange avec le bord opposé de la texture
@@ -131,7 +172,7 @@ def udim_uv(nodes, links, factor, location):
     return scale.outputs["Vector"]
 
 
-def build_material(obj, udim=None):
+def build_material(obj, lod, udim=None):
     mat = bpy.data.materials.new("Terrain")
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     nodes.clear()
@@ -162,7 +203,11 @@ def build_material(obj, udim=None):
     links.new(remap.outputs["Result"], bsdf.inputs["Roughness"])
 
     # Normal map tangente (convention OpenGL), en Non-Color, sur la UV map « st ».
-    normal = image_node(nodes, "normal", "Non-Color", (-700, -150))
+    if normal_map(lod) is None:      # LOD 30 : le maillage porte tout le relief du MNT
+        obj.data.materials.clear()
+        obj.data.materials.append(mat)
+        return mat
+    normal = image_node(nodes, "normal", "Non-Color", (-700, -150), path=normal_map(lod))
     nmap = nodes.new("ShaderNodeNormalMap")
     nmap.location = (-350, -150)
     nmap.space = "TANGENT"
@@ -191,28 +236,50 @@ def build_lighting(scene):
     scene.world = world
 
 
-def set_viewports():
-    """Clipping adapté à l'échelle (1 unité = 1 m) dans tous les viewports 3D."""
+def set_viewports(terrain):
+    """Dans tous les viewports 3D : clipping adapté à l'échelle (1 unité = 1 m) et vue
+    cadrée sur l'île, en perspective plongeante depuis le sud (sinon la vue reste à
+    quelques mètres de l'origine, au milieu de 150 km de terrain)."""
+    corners = [terrain.matrix_world @ Vector(c) for c in terrain.bound_box]
+    center = sum(corners, Vector()) / 8
+    size = max((max(c[i] for c in corners) - min(c[i] for c in corners)) for i in range(2))
     for screen in bpy.data.screens:
         for area in screen.areas:
             for space in area.spaces:
                 if space.type == "VIEW_3D":
                     space.clip_start, space.clip_end = CLIP
+                    # Shading laissé en Solid : Material Preview charge et compile toutes
+                    # les textures (UDIM, LOD 30) dès l'ouverture, d'où un gros temps de
+                    # démarrage. Le passer à la main (Z › Material Preview).
+                    # Grille et axes : à l'échelle de l'île (1 unité = 1 m), la grille
+                    # n'est qu'un quadrillage parasite sous le terrain.
+                    space.overlay.show_floor = False
+                    space.overlay.show_axis_x = False
+                    space.overlay.show_axis_y = False
+                    space.overlay.show_axis_z = False
+                    r3d = space.region_3d
+                    r3d.view_perspective = "PERSP"
+                    r3d.view_location = center
+                    r3d.view_distance = 1.2 * size
+                    r3d.view_rotation = Euler((math.radians(45), 0, 0)).to_quaternion()
 
 
 def main():
     args = parse_args()
-    check_inputs(args.udim)
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+    check_inputs(args.udim, args.lod)
+    # Scène vide : fichier de démarrage d'usine, sans toucher aux préférences de
+    # l'utilisateur (read_factory_settings les réinitialiserait, splash compris).
+    bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True, use_splash=False)
     scene = bpy.context.scene
     scene.unit_settings.system = "METRIC"
     scene.render.engine = "BLENDER_EEVEE"
     scene.view_settings.view_transform = "AgX"
 
-    terrain = import_terrain()
-    build_material(terrain, args.udim)
+    terrain = import_terrain(args.lod)
+    build_material(terrain, args.lod, args.udim)
     build_lighting(scene)
-    set_viewports()
+    set_viewports(terrain)
+    terrain.select_set(False)   # pas de liseré orange de sélection autour de l'île
 
     path = args.blend
     if path:

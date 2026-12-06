@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Niveaux de détail (LOD) du terrain : MNT, maillage USD et normal map par résolution,
+# puis le fichier USD racine qui les réunit dans un variantSet « lod » (assemble_usd.py).
+#
+# Pour chaque résolution N (30, 60, 120, 600 m) :
+#   data/processed/kerguelen_local_N.tif     MNT reprojeté depuis le .vrt (même -te)
+#   output/terrain_lodN.usdc                 maillage (tif_to_usd.py)
+#   output/kerguelen_normal_30_lodN.png      normal map du MNT 30 m pour ce maillage
+#                                            (pas pour le LOD 30 : elle serait plate)
+# puis output/kerguelen.usda, la racine.
+#
+# Les fichiers existants sont gardés ; -f les recalcule tous.
+# Usage : scripts/build_lods.sh [-f] [résolutions…]      ex. scripts/build_lods.sh 60 600
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+FORCE=0
+if [[ "${1:-}" == "-f" ]]; then FORCE=1; shift; fi
+if [[ $# -gt 0 ]]; then RES=("$@"); else RES=(30 60 120 600); fi
+
+# La grille doit tomber juste sur l'emprise (180 x 195 km) et s'emboîter dans la grille
+# 30 m : N divise 15 000 (PGCD de 180 000 et 195 000) et est un multiple de 30. Sinon
+# gdalwarp élargit l'emprise et les UV ne s'alignent plus. Possibles : 30, 60, 120,
+# 150, 300, 600, 750, 1500 (480 donnerait 406,25 lignes).
+for N in "${RES[@]}"; do
+  if (( 15000 % N != 0 || N % 30 != 0 )); then
+    echo "résolution $N m impossible : elle doit diviser 15000 et être un multiple de 30" >&2
+    exit 1
+  fi
+done
+PY=${PY:-.venv/bin/python}
+T_SRS="+proj=tmerc +lat_0=-49.35 +lon_0=69.5 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m"
+VRT=data/processed/kerguelen.vrt
+DEM30=data/processed/kerguelen_local_30.tif
+
+todo() { [[ $FORCE == 1 || ! -e "$1" ]]; }
+
+# Le MNT 30 m sert à toutes les normal maps : il doit exister même si on ne demande pas
+# le LOD 30.
+for N in $(printf "%s\n" 30 "${RES[@]}" | sort -nu); do
+  DEM=data/processed/kerguelen_local_$N.tif
+  if todo "$DEM"; then
+    echo "== MNT $N m"
+    # Toujours depuis le .vrt (pas de double rééchantillonnage), -overwrite pour ne pas
+    # garder une ancienne emprise.
+    gdalwarp -q -overwrite -t_srs "$T_SRS" -te -90000 -85000 90000 110000 \
+      -tr "$N" "$N" -r bilinear -dstnodata -9999 \
+      -co COMPRESS=DEFLATE -co TILED=YES -co PREDICTOR=3 "$VRT" "$DEM"
+  fi
+done
+
+for N in "${RES[@]}"; do
+  DEM=data/processed/kerguelen_local_$N.tif
+  USD=output/terrain_lod$N.usdc
+  if todo "$USD"; then
+    echo "== maillage $N m"
+    "$PY" scripts/tif_to_usd.py "$DEM" "$USD"
+  fi
+  NORMAL=output/kerguelen_normal_30_lod$N.png
+  if [[ $N != 30 ]] && todo "$NORMAL"; then
+    echo "== normal map 30 m pour le maillage $N m"
+    "$PY" -W ignore scripts/dem_to_normalmap.py "$DEM30" "$DEM" "$NORMAL"
+  fi
+done
+
+echo "== USD racine"
+"$PY" scripts/assemble_usd.py

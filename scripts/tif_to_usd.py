@@ -3,7 +3,7 @@
  
 Usage :
     python scripts/tif_to_usd.py data/processed/kerguelen_local_120.tif output/kerguelen.usda
-    python scripts/tif_to_usd.py data/processed/kerguelen_local_120.tif output/kerguelen.usdc --exag 2
+    python scripts/tif_to_usd.py data/processed/kerguelen_local_120.tif output/terrain_lod120.usdc --exag 2
  
 Dépendances : pip install usd-core rasterio numpy
  

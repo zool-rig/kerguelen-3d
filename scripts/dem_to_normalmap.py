@@ -6,7 +6,7 @@ Usage :
     python scripts/dem_to_normalmap.py \\
         data/processed/kerguelen_local_30.tif \\
         data/processed/kerguelen_local_120.tif \\
-        output/kerguelen_normal_30.png
+        output/kerguelen_normal_30_lod120.png
 
 Dépendances : rasterio, numpy (déjà installées pour tif_to_usd.py).
 
