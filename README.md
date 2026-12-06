@@ -17,18 +17,21 @@ kerguelen/
 │   │   │   └── Copernicus_DSM_COG_10_S{49,50}_00_E0{68,69,70}_00_DEM.tif
 │   │   ├── inrae/               # rapport de classification de la végétation (PDF)
 │   │   ├── modis_landscapes/    # 5 paysages radiométriques MODIS (shapefile + ACP NDVI)
+│   │   ├── osm/                 # extrait OpenStreetMap (download_osm.sh)
 │   │   └── TAAF/                # exports PNG du serveur cartographique des TAAF (référence visuelle)
 │   └── processed/
 │       ├── kerguelen.vrt        # mosaïque virtuelle des 5 tuiles (pointe vers ../raw/copernicus/)
 │       ├── kerguelen_local_120.tif  # MNT reprojeté en mètres, pixel de 120 m (maillage)
 │       ├── kerguelen_local_30.tif   # même emprise, pixel de 30 m (normal map, texture)
-│       └── derived/                 # couches dérivées du MNT 30 m (pente, exposition, TPI…)
+│       ├── derived/                 # couches dérivées du MNT 30 m (pente, exposition, TPI…)
+│       └── osm/                     # OSM reprojeté (GeoPackage), toponymes (names.csv)
 ├── output/
 │   ├── kerguelen.usdc           # maillage USD généré
 │   ├── kerguelen_normal_30.png  # normal map tangente 16 bits, 6000 × 6500
 │   ├── kerguelen_splat_30.png   # splat map RGBA : neige, roche, éboulis, végétation
 │   ├── kerguelen_water_30.png   # masque d'eau des lacs, bords adoucis
-│   └── kerguelen_albedo_30.png  # couleur de base sRGB, 6000 × 6500
+│   ├── kerguelen_albedo_30.png  # couleur de base sRGB, 6000 × 6500
+│   └── udim/                    # albedo, eau, splat à 7,5 m en tuiles UDIM (hires_textures.py)
 ├── references/                  # images satellite pour comparer à l'œil (non versionnées)
 ├── scenes/
 │   └── kerguelen.blend          # scène Blender (générée par build_scene.py, non versionnée)
@@ -40,9 +43,13 @@ kerguelen/
 │   ├── derive_layers.py         # northness / eastness, TPI multi-échelle
 │   ├── splat.py                 # règles → splat map (4 classes)
 │   ├── splat_to_albedo.py       # splat map + palette → albedo
+│   ├── hires_textures.py        # mêmes règles sur couches sur-échantillonnées → UDIM 7,5 m
 │   ├── import_modis.sh          # paysages MODIS → grille de travail
 │   ├── calibrate_veg.py         # calibre la limite de végétation sur la verdure MODIS
-│   └── build_scene.py           # reconstruit la scène Blender (bpy)
+│   ├── build_scene.py           # reconstruit la scène Blender (bpy)
+│   ├── download_osm.sh          # extrait OSM via Overpass (requête : osm/kerguelen.overpassql)
+│   ├── import_osm.sh            # OSM → GeoPackage, toponymes, rasters glaciers / lacs
+│   └── compare_osm.py           # compare neige, lacs et sommets à OSM
 ├── requirements.txt
 ├── CLAUDE.md                    # contexte du projet pour Claude Code
 └── README.md
@@ -62,6 +69,7 @@ Non versionnés (voir `.gitignore`) :
 uv venv && uv pip install -r requirements.txt      # ou : python -m venv .venv && pip install -r requirements.txt
 source .venv/bin/activate
 scripts/download_data.sh                           # tuiles Copernicus (~42 Mo)
+scripts/download_osm.sh                            # extrait OpenStreetMap (~50 Mo, ~40 s)
 ```
 
 Il faut aussi les outils en ligne de commande GDAL ≥ 3.8 (`gdalbuildvrt`, `gdalwarp`,
@@ -189,8 +197,11 @@ d'exposition (`aspect` en nodata, `northness` et `eastness` à 0).
 
 ### 6. Splat map et albedo
 
+Utilise les couches OSM de l'étape 8 si elles existent (sinon, MNT seul, avec un
+avertissement) : lancer `download_osm.sh` et `import_osm.sh` avant.
+
 ```bash
-python scripts/splat.py             # règles → output/kerguelen_splat_30.png (~15 s)
+python scripts/splat.py             # règles → output/kerguelen_splat_30.png (~30 s)
 python scripts/splat_to_albedo.py   # palette → output/kerguelen_albedo_30.png (~12 s)
 ```
 
@@ -199,8 +210,11 @@ python scripts/splat_to_albedo.py   # palette → output/kerguelen_albedo_30.png
   produit de `smoothstep` sur les couches dérivées (« ET »), combinés par `np.maximum`
   (« OU »). Les seuils sont des points de départ à calibrer (RGI pour la glace, INRAE
   pour la végétation).
+- **Glace permanente** : les glaciers OSM (`osm_glaciers.tif`, étape 8) sont imposés
+  dans le canal R, par-dessus les règles ; la règle de neige ne décrit plus que la neige
+  saisonnière. Priorité : eau > glace > règles.
 - **Lacs** : `splat.py` écrit aussi `output/kerguelen_water_30.png`, un masque d'eau
-  8 bits tiré de `lakes.tif` et adouci (flou de sigma ≈ 1,4 px puis `smoothstep` autour
+  8 bits tiré de l'union de `lakes.tif` et de l'eau douce OSM (`osm_lakes.tif`), adouci (flou de sigma ≈ 1,4 px puis `smoothstep` autour
   de 0,5) pour effacer les marches d'escalier des pixels. Sur terre, splat map + eau =
   255. L'albedo y fond `LAKE_COLOR`. Le masque peut aussi piloter la rugosité dans
   Blender (Non-Color) ou servir d'eau pour la simulation.
@@ -215,6 +229,30 @@ python scripts/splat_to_albedo.py   # palette → output/kerguelen_albedo_30.png
 - Blender : albedo en **sRGB** sur *Base Color*. Splat map en *Non-Color*, avec
   l'*Alpha mode* sur **Channel Packed** (sinon le canal végétation est pris pour de la
   transparence).
+
+#### Textures haute résolution (UDIM)
+
+```bash
+python scripts/hires_textures.py               # 7,5 m, 16 tuiles (~7 min, ~120 Mo)
+python scripts/hires_textures.py --factor 3    # 10 m, 9 tuiles
+```
+
+Le MNT est à 30 m : une texture plus fine n'apporte pas d'information nouvelle, mais
+des **frontières plus nettes**. Au lieu d'agrandir l'albedo 30 m, le script
+sur-échantillonne en bilinéaire les couches d'entrée (altitude, pente, TPI, distance à
+la côte, champs flous des lacs et des glaciers) et y applique les mêmes règles
+(`splat.class_weights`, `splat.assemble`, `splat_to_albedo.shade`). Les bords des lacs,
+la limite des neiges et le pied des parois deviennent des courbes lisses. Avec
+`--factor 1`, il reproduit les sorties 30 m (à un arrondi près).
+
+- **Tuiles** : l'image complète (6500 f × 6000 f px) dépasse la taille maximale d'une
+  texture GPU (16 384 px). Elle est découpée en f × f tuiles de 6000 × 6500 px,
+  `output/udim/kerguelen_{albedo,water,splat}_x{f}.<UDIM>.png`.
+- **Numérotation UDIM** : tuile 1001 + a + 10 b, a = colonne (0 à l'ouest), b = rangée
+  (0 au sud). Les UV `st` du maillage ne changent pas : le shader les multiplie par f
+  (nœud *Vector Math › Scale* dans Blender, `UsdTransform2d` dans un matériau USD).
+- **Limites** : la normal map reste à 30 m. Le filtrage ne traverse pas les bords de
+  tuile, d'où une couture possible d'un texel (7,5 m), à peine visible.
 
 ### 7. Référence de végétation : paysages MODIS
 
@@ -242,17 +280,57 @@ corrélation de Spearman entre notre part de végétation et PC1, par blocs de 2
 hors lacs : le NDVI compte aussi la végétation rase et brune (Azorella, Acaena), d'où
 sa couleur brun-olive dans l'albedo.
 
-### 8. Scène Blender
+### 8. OpenStreetMap : toponymes, glaciers, lacs
 
 ```bash
-blender -b --python scripts/build_scene.py      # écrit scenes/kerguelen.blend (~4 s)
-blender --python scripts/build_scene.py         # ouvre la scène sans l'écrire
+scripts/download_osm.sh        # une fois (serveur Overpass partagé : ne pas lancer en boucle)
+scripts/import_osm.sh          # ~3 s
+python scripts/compare_osm.py  # n'écrit rien
+```
+
+La requête Overpass (`scripts/osm/kerguelen.overpassql`, commentée) prend tout ce qui
+porte un nom dans la boîte de l'archipel, plus tous les glaciers et plans d'eau. Elle
+ramène aussi les membres de grandes relations (limites de la France…) : l'import filtre
+sur l'emprise de la grille.
+
+`import_osm.sh` convertit l'extrait en GeoPackage reprojeté (le pilote OSM de GDAL lit
+en flux : on convertit une fois, puis on interroge le GeoPackage en SQL, avec
+`hstore_get_value(other_tags, …)` pour les tags sans colonne), puis écrit :
+
+| Fichier | Contenu |
+|---|---|
+| `data/processed/osm/names.csv` | ~1 200 toponymes : nom, type (`peak`, `lake`, `bay`, `island`, `river`…), x, y (tmerc), surface. Un point par objet : `ST_PointOnSurface` pour les polygones, milieu pour les rivières |
+| `data/processed/osm/spot_heights.csv` | cotes d'altitude (sommets dont le « nom » est un nombre) |
+| `data/processed/derived/osm_glaciers.tif` | 1 = glacier (`natural=glacier`), grille 30 m |
+| `data/processed/derived/osm_lakes.tif` | 1 = eau douce (`natural=water` sauf baies, fjords, chenaux…), grille 30 m |
+
+Résultats de `compare_osm.py` (OSM du 5 décembre 2026) :
+
+- **Position** : les 222 sommets nommés tombent tous sur une crête du MNT (TPI 300 m > 0,
+  médiane +67 m) ; les 2 cotes d'altitude sont à ~20 m du MNT.
+- **Glaciers** : 470 km² dans OSM contre 548 km² pour la règle de neige seule ; IoU 0,49,
+  précision 61 %, rappel 72 % (avant que le fellfield s'efface sous la neige, la règle
+  donnait 321 km², IoU 0,46, rappel 53 %). Les glaciers OSM descendent bas (p5 327 m, médiane 737 m) :
+  la limite des neiges manque les langues glaciaires. D'où les glaciers OSM imposés comme
+  glace permanente dans la splat map (étape 6).
+- **Lacs** : 288 km² d'eau douce dans OSM contre 192 km² détectés dans le MNT ; IoU 0,64,
+  précision 98 %, rappel 65 %. Nos lacs sont réels, mais il en manque (mares, lacs
+  non aplanis dans le MNT). Le masque d'eau de l'étape 6 prend donc l'union des deux
+  (2,7 % → 3,6 % de la terre).
+
+### 9. Scène Blender
+
+```bash
+blender -b --python scripts/build_scene.py              # écrit scenes/kerguelen.blend (~4 s)
+blender -b --python scripts/build_scene.py -- --udim 4  # albedo et eau en UDIM 7,5 m
+blender --python scripts/build_scene.py                 # ouvre la scène sans l'écrire
 ```
 
 Part d'une scène vide et reconstruit : l'import de `kerguelen.usdc` (normales du fichier
 importées comme normales personnalisées), le matériau (albedo sRGB, normal map
 tangente sur la UV `st`, rugosité 0,9 → 0,05 pilotée par le masque d'eau via un
-*Map Range*), un soleil rasant venant du nord-ouest, un World bleu-gris faible et un
+*Map Range*), toutes les textures filtrées en bicubique (*Cubic*, moins de marches
+vues de près), un soleil rasant venant du nord-ouest, un World bleu-gris faible et un
 clipping de 1 m à 500 km. Réécrit `scenes/kerguelen.blend` : faire les réglages durables
 dans le script plutôt que dans le `.blend`.
 
@@ -268,6 +346,9 @@ Etalab 2.0. Rapport PDF (typologie de 53 classes), dans `data/raw/inrae/`.
 Five Radiometric Landscapes of Kerguelen Islands : Lemettais L., Masson E., Fourcy D.
 et al. (2025), Recherche Data Gouv, doi:10.57745/2E1IKK, accès ouvert (licence exacte à
 vérifier sur la page du jeu). MODIS MOD13Q1 NDVI 250 m, 2003-2022.
+
+OpenStreetMap : © contributeurs OpenStreetMap, données sous licence ODbL
+(https://www.openstreetmap.org/copyright). Toponymes, glaciers et plans d'eau.
 
 Images de référence dans `references/` (NASA, Google Maps) et exports du serveur
 cartographique des TAAF dans `data/raw/TAAF/` (© contributeurs OpenStreetMap, SRTM,

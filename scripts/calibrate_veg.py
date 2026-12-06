@@ -48,6 +48,7 @@ def spearman(a, b):
 def main():
     L = splat.load_layers(STRIDE)
     water = splat.water_mask(L)
+    ice = splat.ice_mask(L)   # calculés une fois, ils ne dépendent pas des paramètres
     land = L["land"]
 
     with rasterio.open(f"{splat.D}/modis_pca.tif") as src:
@@ -66,7 +67,7 @@ def main():
     print(f"{keep.sum()} blocs de 240 m comparés")
 
     def score(p):
-        w, _, _ = splat.splat_weights(L, p, water)
+        w, _, _ = splat.splat_weights(L, p, water, ice)
         veg_b = block_mean(w[3])[keep] / ground_b       # part de végétation du sol hors lacs
         return spearman(veg_b, pc1_b), w
 

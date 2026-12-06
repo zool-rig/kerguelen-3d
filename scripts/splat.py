@@ -7,11 +7,19 @@
 un lac, 0 ailleurs, avec des bords adoucis. Sur terre, les 4 canaux de la splat map
 plus l'eau font 255 au total ; en mer, tout vaut 0.
 
-Usage : python scripts/splat.py     (après scripts/derive_layers.sh)
+Deux couches OpenStreetMap (scripts/import_osm.sh), facultatives :
+    - osm_glaciers.tif : glace permanente, imposée dans le canal R. Les règles ne
+      décrivent plus que la neige saisonnière, au-dessus de SNOW_LINE ;
+    - osm_lakes.tif : ajoutée aux lacs détectés dans le MNT (union).
+Sans elles, le script tourne sur le MNT seul et le signale.
+
+Usage : python scripts/splat.py     (après scripts/derive_layers.sh et scripts/import_osm.sh)
 
 Les règles sont dans class_weights() ; leurs paramètres réglables sont dans PARAMS.
 calibrate_veg.py importe ce module pour tester d'autres valeurs.
 """
+
+from pathlib import Path
 
 import numpy as np
 import rasterio
@@ -23,6 +31,7 @@ OUT_WATER = "output/kerguelen_water_30.png"
 
 # Paramètres réglables des règles (voir les commentaires dans class_weights).
 PARAMS = dict(
+    # Neige saisonnière seulement : la glace permanente vient des glaciers OSM.
     # Calé à l'œil sur les images de references/ : 700 / 3 reproduit la fin de l'été
     # (calotte Cook, Rallier du Baty, sommet du mont Ross) ; 600 / 4 ressemble à l'image
     # NASA, plus enneigée (autre saison).
@@ -81,6 +90,14 @@ def load_layers(stride=1):
     L["coast"], _ = read(f"{D}/coast_dist.tif", stride)  # distance à la mer, m
     L["land"], _ = read(f"{D}/land.tif", stride)         # 1 terre, 0 mer
     L["lakes"], _ = read(f"{D}/lakes.tif", stride)       # 1 lac (plan d'eau aplani dans le MNT)
+    # Couches OSM : 1 glacier / 1 eau douce. Absentes → zéros (MNT seul).
+    for key, name in (("glaciers", "osm_glaciers"), ("osm_lakes", "osm_lakes")):
+        path = f"{D}/{name}.tif"
+        if Path(path).exists():
+            L[key], _ = read(path, stride)
+        else:
+            print(f"absent : {path} (scripts/import_osm.sh), ignoré")
+            L[key] = np.zeros_like(L["z"])
     # Coordonnée x (vers l'est, m) de chaque colonne. Forme (1, cols) : numpy la
     # « répète » automatiquement sur toutes les lignes quand on la combine à un tableau.
     cols = L["z"].shape[1]
@@ -124,11 +141,14 @@ def class_weights(L, p=PARAMS):
 
     # Éboulis / désert de froid : deux situations.
     #   - le « fellfield » : le haut des plateaux, trop froid et venté pour la végétation,
-    #     sous la limite des neiges (en dessus, la neige gagne au partage) ;
+    #     sous la limite des neiges (au-dessus, il s'efface devant la neige) ;
     #   - les talus au pied des parois, à toute altitude : pente moyenne, en creux.
     # Le fellfield démarre un peu sous la limite de la végétation pour que les deux zones
-    # se chevauchent : sinon, des pixels restent sans aucune classe.
-    fellfield = smoothstep(veg_base - 50, veg_base + 150, z) * smoothstep(35, 25, slope)
+    # se chevauchent : sinon, des pixels restent sans aucune classe. Il s'efface sous la
+    # neige (1 - snow) : sans ce facteur, neige et fellfield valent 1 tous les deux sur
+    # les plateaux enneigés, et la normalisation les mélange à 50 / 50.
+    fellfield = (smoothstep(veg_base - 50, veg_base + 150, z) * smoothstep(35, 25, slope)
+                 * (1 - snow))
     talus = smoothstep(15, 25, slope) * smoothstep(40, 30, slope) * smoothstep(10, -15, tpi300)
     scree = np.maximum(fellfield, talus)
 
@@ -147,24 +167,60 @@ def class_weights(L, p=PARAMS):
     return snow, rock, scree, veg
 
 
+def water_field(L):
+    """Champ flou des lacs, entre 0 et 1 : union des lacs du MNT (précis mais incomplets)
+    et de l'eau douce OSM (mares, lacs non aplanis dans le MNT). Les masques sont
+    binaires, donc leurs bords suivent les marches d'escalier des pixels ; le flou les
+    arrondit. Le bord du lac est la ligne de niveau 0,5 de ce champ."""
+    return soften(np.maximum(L["lakes"], L["osm_lakes"]))
+
+
+def ice_field(L):
+    """Champ flou des glaciers OSM (glace permanente), comme water_field."""
+    return soften(L["glaciers"])
+
+
+def edge(field, width=0.25):
+    """Masque doux autour de la ligne de niveau 0,5 d'un champ flou : smoothstep de
+    0,5 - width à 0,5 + width. Avec 0,25, la transition fait environ un pixel et demi.
+    hires_textures.py réduit width pour garder la même transition en pixels plus fins."""
+    return smoothstep(0.5 - width, 0.5 + width, field)
+
+
 def water_mask(L):
-    """Eau des lacs, bords adoucis. lakes.tif est binaire, donc ses bords suivent les
-    marches d'escalier des pixels. Le flou arrondit ces marches ; le smoothstep autour
-    de 0,5 garde la forme du lac (seuil à mi-hauteur) avec une transition d'environ un
-    pixel et demi."""
-    return smoothstep(0.25, 0.75, soften(L["lakes"])) * L["land"]
+    """Eau des lacs, bords adoucis (0 à 1)."""
+    return edge(water_field(L)) * L["land"]
 
 
-def splat_weights(L, p=PARAMS, water=None):
-    """Assemblage : poids normalisés (4, rows, cols) ; sur terre, splat + eau = 1."""
+def ice_mask(L):
+    """Glace permanente, bords adoucis (0 à 1)."""
+    return edge(ice_field(L)) * L["land"]
+
+
+def assemble(classes, land, water, ice):
+    """Poids des règles → poids finaux (4, rows, cols) ; sur terre, splat + eau = 1.
+
+    Ordre de priorité : eau > glace permanente > règles. Chaque couche prend sa part et
+    les suivantes se partagent le reste, comme des calques empilés.
+    Renvoie aussi la somme brute des règles (0 = pixel sans aucune classe)."""
+    w = np.stack(classes) * land                             # mer à 0
+    total = w.sum(axis=0)
+    w = np.where(total > 0, w / np.maximum(total, 1e-6), 0)  # somme = 1 sur terre
+    w *= 1 - ice                                             # la glace recouvre les règles…
+    w[0] += ice                                              # … dans le canal neige / glace
+    w *= 1 - water                                           # l'eau prend sa part au bord des lacs
+    return w, total
+
+
+def splat_weights(L, p=PARAMS, water=None, ice=None):
+    """Assemblage sur la grille 30 m : (poids, eau, nombre de pixels sans classe)."""
     land = L["land"]
     if water is None:
         water = water_mask(L)
-    w = np.stack(class_weights(L, p)) * land                 # mer à 0
-    total = w.sum(axis=0)
-    w = np.where(total > 0, w / np.maximum(total, 1e-6), 0)  # somme = 1 sur terre
-    w *= 1 - water                                           # l'eau prend sa part au bord des lacs
-    uncovered = int(((land == 1) & (water < 1) & (total == 0)).sum())
+    if ice is None:
+        ice = ice_mask(L)
+    w, total = assemble(class_weights(L, p), land, water, ice)
+    uncovered = int(((land == 1) & (water < 1) & (ice < 1) & (total == 0)).sum())
     return w, water, uncovered
 
 
@@ -182,7 +238,9 @@ def main():
     w, water, uncovered = splat_weights(L)
     land = L["land"]
     ground = land * (1 - water)
-    print(f"lacs : {water.sum() / land.sum():.1%} de la terre")
+    print(f"lacs : {water.sum() / land.sum():.1%} de la terre "
+          f"(MNT seul : {L['lakes'][land == 1].mean():.1%})")
+    print(f"glace permanente (OSM) : {(ice_mask(L) * (1 - water)).sum() / land.sum():.1%} de la terre")
     print(f"pixels de terre (hors lacs) sans aucune classe : {uncovered}")
     for name, wi in zip(("neige", "roche", "éboulis", "végétation"), w):
         print(f"{name:11s}: {wi.sum() / ground.sum():.1%} de la terre hors lacs")

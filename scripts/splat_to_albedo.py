@@ -42,12 +42,20 @@ def linear_to_srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(c, 1 / 2.4) - 0.055)
 
 
-def value_noise(shape, cell, rng):
-    """Bruit lisse : une grille aléatoire d'un point tous les `cell` pixels,
-    interpolée en bilinéaire (lissée par smoothstep) sur toute l'image. Valeurs dans [-1, 1]."""
+def noise_grids(shape, rng):
+    """Grilles aléatoires du bruit de luminosité, pour une image de la taille de la
+    grille 30 m : un point tous les 128 px (~4 km) et tous les 32 px (~1 km)."""
     rows, cols = shape
-    grid = rng.uniform(-1, 1, (rows // cell + 2, cols // cell + 2)).astype(np.float32)
-    fy, fx = np.arange(rows) / cell, np.arange(cols) / cell
+    return [(rng.uniform(-1, 1, (rows // cell + 2, cols // cell + 2)).astype(np.float32), cell)
+            for cell in (128, 32)]
+
+
+def sample_grid(grid, cell, fy, fx):
+    """Bruit lisse : la grille interpolée en bilinéaire (lissée par smoothstep) aux
+    positions fy (lignes) et fx (colonnes), en pixels de la grille 30 m. Valeurs dans
+    [-1, 1]. Les positions peuvent être fractionnaires : hires_textures.py échantillonne
+    le même bruit sur une grille plus fine."""
+    fy, fx = np.asarray(fy) / cell, np.asarray(fx) / cell
     j0, i0 = fy.astype(int), fx.astype(int)
     ty, tx = fy - j0, fx - i0
     ty = (ty * ty * (3 - 2 * ty))[:, None].astype(np.float32)
@@ -57,15 +65,16 @@ def value_noise(shape, cell, rng):
     return top * (1 - ty) + bot * ty
 
 
-def main():
-    with rasterio.open(SPLAT) as src:
-        w = src.read().astype(np.float32) / 255.0          # (4, rows, cols)
-    with rasterio.open(LAND) as src:
-        land = src.read(1) == 1
-    with rasterio.open(WATER) as src:
-        water = src.read(1).astype(np.float32)[..., None] / 255.0   # (rows, cols, 1)
-    rows, cols = w.shape[1:]
+def brightness_noise(grids, fy, fx):
+    """Variation de luminosité à deux échelles, identique pour toutes les classes : elle
+    imite les différences d'humidité, de lichens, de sol…"""
+    (g1, c1), (g2, c2) = grids
+    return 0.6 * sample_grid(g1, c1, fy, fx) + 0.4 * sample_grid(g2, c2, fy, fx)
 
+
+def shade(w, land, water, noise, palette=PALETTE):
+    """Poids (4, rows, cols), terre (bool), eau et bruit (rows, cols) → albedo sRGB uint8
+    (rows, cols, 3). Modifie w."""
     # Mer : pas de maillage dessus, mais le filtrage de texture lit les texels voisins du
     # trait de côte. On la remplit avec la végétation (la classe dominante sur la côte)
     # pour éviter un liseré sombre au bord de l'île.
@@ -73,20 +82,28 @@ def main():
     w[3, ~land] = 1.0
 
     # Mélange en linéaire : (rows, cols, 3) = somme des poids * couleurs.
-    lin = np.einsum("kjr,kc->jrc", w, srgb_to_linear(PALETTE))
-    del w
-
-    # Variation de luminosité à deux échelles (~4 km et ~1 km), identique pour toutes
-    # les classes : elle imite les différences d'humidité, de lichens, de sol…
-    rng = np.random.default_rng(SEED)
-    noise = 0.6 * value_noise((rows, cols), 128, rng) + 0.4 * value_noise((rows, cols), 32, rng)
+    lin = np.einsum("kjr,kc->jrc", w, srgb_to_linear(palette))
     lin *= (1.0 + VARIATION * noise)[..., None]
     # Fondu terrain / eau au bord des lacs : la splat map est déjà multipliée par
     # (1 - eau), il ne reste qu'à ajouter la part de l'eau.
-    lin += srgb_to_linear(LAKE_COLOR) * water
+    lin += srgb_to_linear(LAKE_COLOR) * water[..., None]
 
     srgb = linear_to_srgb(np.clip(lin, 0.0, 1.0))
-    rgb = np.round(srgb * 255).astype(np.uint8)
+    return np.round(srgb * 255).astype(np.uint8)
+
+
+def main():
+    with rasterio.open(SPLAT) as src:
+        w = src.read().astype(np.float32) / 255.0          # (4, rows, cols)
+    with rasterio.open(LAND) as src:
+        land = src.read(1) == 1
+    with rasterio.open(WATER) as src:
+        water = src.read(1).astype(np.float32) / 255.0
+    rows, cols = w.shape[1:]
+
+    grids = noise_grids((rows, cols), np.random.default_rng(SEED))
+    noise = brightness_noise(grids, np.arange(rows), np.arange(cols))
+    rgb = shade(w, land, water, noise)
     with rasterio.open(OUT, "w", driver="PNG", width=cols, height=rows,
                        count=3, dtype="uint8") as dst:
         dst.write(np.moveaxis(rgb, -1, 0))
