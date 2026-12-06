@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
-"""Écrit le fichier USD racine output/kerguelen.usda : le terrain en variantSet « lod ».
+"""Écrit le fichier USD racine output/kerguelen.usda : terrain en LOD et son matériau.
 
-    /Kerguelen                  Xform, defaultPrim, variantSet lod = lod30 | lod60 | lod120 | lod600
-      Terrain                   défini dans chaque variant : payload vers terrain_lodN.usdc
-        kerguelen:resolution    résolution du maillage, en m
-        kerguelen:normalMap     normal map tangente propre à ce maillage (absente au LOD 30)
+    /Kerguelen                   Xform, defaultPrim
+      variantSet lod      = lod30 | lod60 | lod120 (défaut) | lod600
+      variantSet textures = tex30m (défaut) | tex10m | tex7m5   (selon les fichiers présents)
+      Terrain                    maillage : payload vers terrain_lodN.usdc (variant lod)
+        kerguelen:resolution     résolution du maillage, en m
+        material:binding         → Looks/Terrain
+      Looks/Terrain              Material
+        Surface                  UsdPreviewSurface
+        StReader                 UsdPrimvarReader_float2, primvar st
+        UdimSt                   UsdTransform2d, st × f (variants tex10m / tex7m5 seulement)
+        Albedo                   UsdUVTexture sRGB → diffuseColor
+        Water                    UsdUVTexture raw, r → roughness (scale / bias : 0,9 → 0,05)
+        Normal                   UsdUVTexture raw → normal (variant lod, absente au LOD 30)
 
 Pourquoi un variantSet et des payloads :
     - un variantSet sert à **choisir** une version (les sublayers, eux, s'empilent) ;
@@ -13,26 +22,46 @@ Pourquoi un variantSet et des payloads :
 
 Chaque terrain_lodN.usdc vient de tif_to_usd.py (/Kerguelen/terrain) : le payload vise
 ce prim directement, pour que le maillage arrive en /Kerguelen/Terrain sans Xform
-intermédiaire. La normal map dépend du maillage (elle encode l'écart entre le relief
-30 m et la normale du maillage) : elle est donc rangée dans le variant, avec lui. Le
-futur matériau UsdPreviewSurface la lira là.
+intermédiaire.
+
+Le matériau est commun ; chaque variant n'ajoute que ce qui dépend de lui :
+    - lod : la normal map, propre au maillage (elle encode l'écart entre le relief 30 m
+      et la normale du maillage) ; au LOD 30, pas de nœud Normal du tout ;
+    - textures : les fichiers albedo / eau et, en UDIM, le facteur des UV. Les UV du
+      maillage vont de 0 à 1 ; UdimSt les multiplie par f pour que chaque carré unité
+      tombe sur sa tuile (<UDIM> dans le chemin, voir hires_textures.py).
+UsdPreviewSurface n'a pas de nœud « Map Range » : le remappage eau → rugosité et la
+normal map [0, 1] → [-1, 1] passent par les entrées scale / bias de UsdUVTexture
+(sortie = texture × scale + bias).
 
 Chemins d'assets relatifs à la racine (./terrain_lod120.usdc) : output/ se déplace
 d'un bloc.
 
-Usage : python scripts/assemble_usd.py [--default lod120]   (après build_lods.sh)
+Usage : python scripts/assemble_usd.py [--lod lod120] [--textures tex30m]
+(après build_lods.sh, splat.py / splat_to_albedo.py, éventuellement hires_textures.py)
 """
 
 import argparse
 import re
 from pathlib import Path
 
-from pxr import Sdf, Usd, UsdGeom
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "output"
 OUT = OUTPUT / "kerguelen.usda"
 MESH_PATH = "/Kerguelen/terrain"     # prim du maillage dans terrain_lodN.usdc
+MAT = "/Kerguelen/Looks/Terrain"
+
+ROUGHNESS_GROUND = 0.9               # comme build_scene.py
+ROUGHNESS_WATER = 0.05
+
+# Variants de textures : nom → (facteur UDIM, albedo, eau). Facteur 1 = texture unique.
+TEXTURES = {
+    "tex30m": (1, "kerguelen_albedo_30.png", "kerguelen_water_30.png"),
+    "tex10m": (3, "udim/kerguelen_albedo_x3.<UDIM>.png", "udim/kerguelen_water_x3.<UDIM>.png"),
+    "tex7m5": (4, "udim/kerguelen_albedo_x4.<UDIM>.png", "udim/kerguelen_water_x4.<UDIM>.png"),
+}
 
 
 def find_lods():
@@ -45,16 +74,99 @@ def find_lods():
     return dict(sorted(lods.items()))
 
 
+def available(rel, factor):
+    """La texture existe-t-elle (toutes ses tuiles, en UDIM) ?"""
+    if factor == 1:
+        return (OUTPUT / rel).exists()
+    tiles = list(OUTPUT.glob(rel.replace("<UDIM>", "1[0-9][0-9][0-9]")))
+    return len(tiles) == factor * factor
+
+
+def uv_texture(stage, name, color_space, output, output_type):
+    """Nœud UsdUVTexture (fichier et UV branchés plus tard), bords en clamp."""
+    tex = UsdShade.Shader.Define(stage, f"{MAT}/{name}")
+    tex.CreateIdAttr("UsdUVTexture")
+    tex.CreateInput("sourceColorSpace", Sdf.ValueTypeNames.Token).Set(color_space)
+    # clamp : pas de mélange avec le bord opposé de la texture (EXTEND dans Blender).
+    tex.CreateInput("wrapS", Sdf.ValueTypeNames.Token).Set("clamp")
+    tex.CreateInput("wrapT", Sdf.ValueTypeNames.Token).Set("clamp")
+    tex.CreateOutput(output, output_type)
+    return tex
+
+
+def build_material(stage):
+    """Partie commune du matériau ; renvoie (shader de surface, lecteur de st)."""
+    UsdGeom.Scope.Define(stage, "/Kerguelen/Looks")
+    mat = UsdShade.Material.Define(stage, MAT)
+
+    surface = UsdShade.Shader.Define(stage, f"{MAT}/Surface")
+    surface.CreateIdAttr("UsdPreviewSurface")
+    surface.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(0.0)
+    mat.CreateSurfaceOutput().ConnectToSource(surface.ConnectableAPI(), "surface")
+
+    reader = UsdShade.Shader.Define(stage, f"{MAT}/StReader")
+    reader.CreateIdAttr("UsdPrimvarReader_float2")
+    reader.CreateInput("varname", Sdf.ValueTypeNames.String).Set("st")
+    reader.CreateOutput("result", Sdf.ValueTypeNames.Float2)
+
+    albedo = uv_texture(stage, "Albedo", "sRGB", "rgb", Sdf.ValueTypeNames.Float3)
+    surface.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).ConnectToSource(
+        albedo.ConnectableAPI(), "rgb")
+
+    # Rugosité = terrain + eau × (lac - terrain) : 0,9 sur la terre, 0,05 sur les lacs.
+    water = uv_texture(stage, "Water", "raw", "r", Sdf.ValueTypeNames.Float)
+    k = ROUGHNESS_WATER - ROUGHNESS_GROUND
+    water.CreateInput("scale", Sdf.ValueTypeNames.Float4).Set(Gf.Vec4f(k, k, k, 1))
+    water.CreateInput("bias", Sdf.ValueTypeNames.Float4).Set(Gf.Vec4f(ROUGHNESS_GROUND, ROUGHNESS_GROUND, ROUGHNESS_GROUND, 0))
+    surface.CreateInput("roughness", Sdf.ValueTypeNames.Float).ConnectToSource(
+        water.ConnectableAPI(), "r")
+    return surface, reader
+
+
+def add_normal_map(stage, surface, reader, rel):
+    """Normal map tangente (OpenGL, vert = nord) : [0, 1] → [-1, 1] par scale / bias.
+    Elle reste sur la grille 30 m : UV st directes, jamais en UDIM."""
+    normal = uv_texture(stage, "Normal", "raw", "rgb", Sdf.ValueTypeNames.Float3)
+    normal.CreateInput("file", Sdf.ValueTypeNames.Asset).Set(Sdf.AssetPath(f"./{rel}"))
+    normal.CreateInput("scale", Sdf.ValueTypeNames.Float4).Set(Gf.Vec4f(2, 2, 2, 1))
+    normal.CreateInput("bias", Sdf.ValueTypeNames.Float4).Set(Gf.Vec4f(-1, -1, -1, 0))
+    normal.CreateInput("st", Sdf.ValueTypeNames.Float2).ConnectToSource(
+        reader.ConnectableAPI(), "result")
+    surface.CreateInput("normal", Sdf.ValueTypeNames.Normal3f).ConnectToSource(
+        normal.ConnectableAPI(), "rgb")
+
+
+def set_textures(stage, reader, factor, albedo_rel, water_rel):
+    """Fichiers albedo / eau et UV (directes, ou × f en UDIM)."""
+    st_source, st_output = reader, "result"
+    if factor > 1:
+        udim = UsdShade.Shader.Define(stage, f"{MAT}/UdimSt")
+        udim.CreateIdAttr("UsdTransform2d")
+        udim.CreateInput("in", Sdf.ValueTypeNames.Float2).ConnectToSource(
+            reader.ConnectableAPI(), "result")
+        udim.CreateInput("scale", Sdf.ValueTypeNames.Float2).Set(Gf.Vec2f(factor, factor))
+        udim.CreateOutput("result", Sdf.ValueTypeNames.Float2)
+        st_source = udim
+    for name, rel in (("Albedo", albedo_rel), ("Water", water_rel)):
+        tex = UsdShade.Shader(stage.GetPrimAtPath(f"{MAT}/{name}"))
+        tex.CreateInput("file", Sdf.ValueTypeNames.Asset).Set(Sdf.AssetPath(f"./{rel}"))
+        tex.CreateInput("st", Sdf.ValueTypeNames.Float2).ConnectToSource(
+            st_source.ConnectableAPI(), st_output)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--default", default="lod120", help="variant sélectionné (défaut lod120)")
+    ap.add_argument("--lod", default="lod120", help="variant lod sélectionné (défaut lod120)")
+    ap.add_argument("--textures", default="tex30m", help="variant textures sélectionné (défaut tex30m)")
     args = ap.parse_args()
 
     lods = find_lods()
     if not lods:
         raise SystemExit("aucun output/terrain_lodN.usdc : lancer scripts/build_lods.sh")
-    names = [f"lod{n}" for n in lods]
-    default = args.default if args.default in names else names[len(names) // 2]
+    textures = {k: v for k, v in TEXTURES.items() if available(v[1], v[0]) and available(v[2], v[0])}
+    if not textures:
+        print("attention : aucune texture albedo / eau (splat.py, splat_to_albedo.py) ; "
+              "matériau sans fichiers, relancer assemble_usd.py après les textures")
 
     stage = Usd.Stage.CreateNew(str(OUT))
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
@@ -65,24 +177,41 @@ def main():
         "Archipel des Kerguelen, Copernicus DEM GLO-30. Transverse Mercator locale "
         "(+proj=tmerc +lat_0=-49.35 +lon_0=69.5), X est, -Z nord, Y haut, mètres.")
 
+    # Hors variants : le prim Terrain (sans type : il vient du payload), son matériau
+    # et la liaison. Les variants n'y ajoutent que leurs opinions.
+    terrain = stage.DefinePrim("/Kerguelen/Terrain")
+    surface, reader = build_material(stage)
+    UsdShade.MaterialBindingAPI.Apply(terrain).Bind(UsdShade.Material.Get(stage, MAT))
+
     vset = root.GetVariantSets().AddVariantSet("lod")
     for n, path in lods.items():
-        name = f"lod{n}"
-        vset.AddVariant(name)
-        vset.SetVariantSelection(name)
+        vset.AddVariant(f"lod{n}")
+        vset.SetVariantSelection(f"lod{n}")
         with vset.GetVariantEditContext():
-            terrain = stage.DefinePrim("/Kerguelen/Terrain")
             terrain.GetPayloads().AddPayload(f"./{path.name}", Sdf.Path(MESH_PATH))
             terrain.CreateAttribute("kerguelen:resolution", Sdf.ValueTypeNames.Float,
                                     custom=True).Set(float(n))
-            normal = OUTPUT / f"kerguelen_normal_30_lod{n}.png"
-            if normal.exists():
-                terrain.CreateAttribute("kerguelen:normalMap", Sdf.ValueTypeNames.Asset,
-                                        custom=True).Set(Sdf.AssetPath(f"./{normal.name}"))
-    vset.SetVariantSelection(default)
+            normal = f"kerguelen_normal_30_lod{n}.png"
+            if (OUTPUT / normal).exists():
+                add_normal_map(stage, surface, reader, normal)
+
+    tset = root.GetVariantSets().AddVariantSet("textures") if textures else None
+    for name, (factor, albedo_rel, water_rel) in textures.items():
+        tset.AddVariant(name)
+        tset.SetVariantSelection(name)
+        with tset.GetVariantEditContext():
+            set_textures(stage, reader, factor, albedo_rel, water_rel)
+
+    lod = args.lod if f"{args.lod}" in [f"lod{n}" for n in lods] else f"lod{list(lods)[len(lods) // 2]}"
+    tex = args.textures if args.textures in textures else next(iter(textures), None)
+    vset.SetVariantSelection(lod)
+    if tset:
+        tset.SetVariantSelection(tex)
 
     stage.GetRootLayer().Save()
-    print(f"Écrit : {OUT.relative_to(ROOT)}  variants {', '.join(names)} (défaut {default})")
+    print(f"Écrit : {OUT.relative_to(ROOT)}")
+    print(f"  lod      : {', '.join(f'lod{n}' for n in lods)} (défaut {lod})")
+    print(f"  textures : {', '.join(textures) or 'aucune'} (défaut {tex})")
 
 
 if __name__ == "__main__":

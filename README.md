@@ -132,10 +132,13 @@ Pour chaque résolution N, `build_lods.sh` reprojette le MNT depuis le `.vrt`
 `output/kerguelen.usda` (`assemble_usd.py`) :
 
 ```
-/Kerguelen                 defaultPrim, variantSet lod = lod30 | lod60 | lod120 (défaut) | lod600
-  Terrain                  dans chaque variant : payload @./terrain_lodN.usdc@</Kerguelen/terrain>
+/Kerguelen                 defaultPrim
+  variantSet lod      = lod30 | lod60 | lod120 (défaut) | lod600
+  variantSet textures = tex30m (défaut) | tex10m | tex7m5    (selon les fichiers présents)
+  Terrain                  payload @./terrain_lodN.usdc@</Kerguelen/terrain> (variant lod)
     kerguelen:resolution   N
-    kerguelen:normalMap    @./kerguelen_normal_30_lodN.png@ (absent au LOD 30)
+    material:binding       → Looks/Terrain
+  Looks/Terrain            Material UsdPreviewSurface (voir ci-dessous)
 ```
 
 | LOD | Grille | Sommets | `.usdc` |
@@ -154,6 +157,25 @@ Pour chaque résolution N, `build_lods.sh` reprojette le MNT depuis le `.vrt`
   élargirait l'emprise et les UV ne s'aligneraient plus ; le script refuse.
 - Un seul LOD est actif à la fois sur toute l'île : pas de fissure entre résolutions
   (le problème se posera avec le découpage en tuiles).
+
+**Matériau** (`/Kerguelen/Looks/Terrain`, commun à tous les variants) :
+
+| Nœud | Type | Rôle |
+|---|---|---|
+| `Surface` | `UsdPreviewSurface` | metallic 0 |
+| `StReader` | `UsdPrimvarReader_float2` | primvar `st` |
+| `Albedo` | `UsdUVTexture`, sRGB | → `diffuseColor` |
+| `Water` | `UsdUVTexture`, raw | `r` → `roughness`, scale −0,85 / bias 0,9 : 0,9 (terre) → 0,05 (lac) |
+| `Normal` | `UsdUVTexture`, raw | → `normal`, scale 2 / bias −1 ; défini dans le variant `lod` (pas au LOD 30) |
+| `UdimSt` | `UsdTransform2d` | `st` × f, variants `tex10m` (f = 3) et `tex7m5` (f = 4) seulement |
+
+UsdPreviewSurface n'a pas de *Map Range* : les remappages passent par les entrées
+`scale` / `bias` de `UsdUVTexture` (sortie = texture × scale + bias). Chaque variant
+n'ajoute que ce qui dépend de lui : la normal map pour `lod`, les fichiers albedo / eau
+et le facteur UDIM pour `textures`. Les textures étant produites aux étapes 6 et
+suivantes, relancer `python scripts/assemble_usd.py` après elles (et après
+`hires_textures.py` pour les variants UDIM). Vérifié avec `usdchecker` et sur les
+12 combinaisons de variants.
 
 Un maillage seul, à la main :
 
@@ -363,23 +385,28 @@ Résultats de `compare_osm.py` (OSM du 5 décembre 2026) :
 ### 9. Scène Blender
 
 ```bash
-blender -b --python scripts/build_scene.py              # écrit scenes/kerguelen.blend (~4 s)
-blender -b --python scripts/build_scene.py -- --udim 4  # albedo et eau en UDIM 7,5 m
-blender -b --python scripts/build_scene.py -- --lod 60  # maillage 60 m (défaut 120)
-blender --python scripts/build_scene.py                 # ouvre la scène sans l'écrire
+blender -b --python scripts/build_scene.py                       # écrit scenes/kerguelen.blend (~4 s)
+blender -b --python scripts/build_scene.py -- --lod 60           # maillage 60 m (défaut 120)
+blender -b --python scripts/build_scene.py -- --textures tex10m  # albedo et eau en UDIM 10 m
+blender --python scripts/build_scene.py                          # ouvre la scène sans l'écrire
 ```
 
-Part d'une scène vide et reconstruit : l'import de `kerguelen.usda` avec le variant
-`lod` demandé (normales du fichier importées comme normales personnalisées), le
-matériau (albedo sRGB, normal map du LOD, tangente sur la UV `st`, rugosité 0,9 → 0,05 pilotée par le masque d'eau via un
-*Map Range*), toutes les textures filtrées en bicubique (*Cubic*, moins de marches
-vues de près), un soleil rasant venant du nord-ouest, un World bleu-gris faible et un
-clipping de 1 m à 500 km. Réécrit `scenes/kerguelen.blend` : faire les réglages durables
+`--udim 3` / `--udim 4` sont des raccourcis pour `--textures tex10m` / `tex7m5`.
+
+Part d'une scène vide et importe `kerguelen.usda` avec les variants demandés : maillage
+(normales du fichier importées comme normales personnalisées) et matériau
+UsdPreviewSurface. L'import de Blender 5.3 traduit tout le matériau : UDIM,
+`UsdTransform2d` → *Mapping*, scale / bias → *Multiply Add*, normal map → *Normal Map*.
+Le script n'ajoute que ce que l'USD ne décrit pas : filtrage bicubique des textures
+(*Cubic*, moins de marches vues de près ; l'import les laisse en *Linear*), un soleil
+rasant venant du nord-ouest, un World bleu-gris faible, un clipping de 1 m à 500 km et
+une vue cadrée sur l'île (shading laissé en *Solid* : *Material Preview* charge toutes
+les textures à l'ouverture). Réécrit `scenes/kerguelen.blend` : faire les réglages durables
 dans le script plutôt que dans le `.blend`.
 
 L'import USD de Blender ne permet pas de choisir un variant : le script importe un
 calque temporaire qui sous-calque `kerguelen.usda` et ne change que la sélection
-(`over "Kerguelen" (variants = {string lod = "lod60"})`). Au LOD 30, l'import prend
+(`over "Kerguelen" (variants = {string lod = "lod60" …})`). Au LOD 30, l'import prend
 ~10 s et 3,7 Go de RAM, sans normal map.
 
 ## Source des données
