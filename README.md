@@ -37,6 +37,7 @@ kerguelen/
 ├── godot/                       # projet Godot 4.7 (étape 10)
 │   ├── main.tscn                # ciel, soleil, mer, terrain, caméra
 │   ├── scripts/fly_camera.gd    # caméra libre
+│   ├── scripts/hud.gd           # HUD (F3)
 │   └── assets/terrain/          # .glb exporté par export_gltf.py (non versionné)
 ├── references/                  # images satellite pour comparer à l'œil (non versionnées)
 ├── scenes/
@@ -515,6 +516,20 @@ Repères qui ont servi à l'écrire :
   (`InputEventMouseButton`, `MOUSE_BUTTON_WHEEL_UP` / `DOWN`), Maj pour accélérer, ou
   une vitesse proportionnelle à l'altitude (`max(20.0, position.y)`).
 - **Échap** pour rendre la souris (`MOUSE_MODE_VISIBLE`), clic pour la reprendre.
+
+#### HUD (`godot/scripts/hud.gd`)
+
+Affiché par défaut, F3 pour le masquer (action `toggle_hud`). Rafraîchi toutes les 0,2 s :
+FPS, vitesse (m/s, km/h) et multiplicateur, altitude, position est / nord en km dans la
+projection locale, latitude / longitude, lieu le plus proche et sa distance.
+
+- **Lat / lon** : inverse de la Transverse Mercator sphérique, avec les rayons de courbure
+  de l'ellipsoïde à −49,35° (M = 6 372 236,8 m, N = 6 390 461,7 m) :
+  `D = φ0 + y/M`, `lat = asin(sin D / cosh(x/N))`, `lon = λ0 + atan2(sinh(x/N), cos D)`.
+  Écart inférieur à 15 m avec GDAL sur toute l'emprise.
+- **Lieu le plus proche** : les toponymes sont collectés une fois dans `_ready()` (nœuds
+  portant `kerguelen:name` dans `get_meta("extras")`), en (x, −z) comme la caméra ; recherche
+  linéaire à la distance horizontale.
 
 ## Source des données
 

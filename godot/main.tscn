@@ -2,6 +2,7 @@
 
 [ext_resource type="PackedScene" uid="uid://bvqprsqen5cc2" path="res://assets/terrain/kerguelen_lod120.glb" id="1_terrain"]
 [ext_resource type="Script" uid="uid://dx3825llpcg3u" path="res://scripts/fly_camera.gd" id="2_camera"]
+[ext_resource type="Script" uid="uid://dha7lhsqf8hqy" path="res://scripts/hud.gd" id="3_h2yge"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.32, 0.45, 0.62, 1)
@@ -33,6 +34,20 @@ roughness = 0.55
 material = SubResource("sea_mat")
 size = Vector2(2000000, 2000000)
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_1bvp3"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.16565639, 0.16565642, 0.1656563, 0.54901963)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="SystemFont" id="SystemFont_lquwl"]
+font_names = PackedStringArray("Monospace")
+
 [node name="Main" type="Node3D" unique_id=273805048]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1114668285]
@@ -56,3 +71,19 @@ transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202012, 0, -0.34202012, 0.939
 near = 2.0
 far = 1000000.0
 script = ExtResource("2_camera")
+
+[node name="HUD" type="CanvasLayer" parent="." unique_id=1652379045 node_paths=PackedStringArray("camera")]
+script = ExtResource("3_h2yge")
+camera = NodePath("../FlyCamera")
+
+[node name="PanelContainer" type="PanelContainer" parent="HUD" unique_id=312121397]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 78.0
+offset_bottom = 63.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_1bvp3")
+
+[node name="Label" type="Label" parent="HUD/PanelContainer" unique_id=858607538]
+layout_mode = 2
+theme_override_fonts/font = SubResource("SystemFont_lquwl")
+text = "HUD"
