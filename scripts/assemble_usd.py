@@ -14,6 +14,8 @@
         Albedo                   UsdUVTexture sRGB → diffuseColor
         Water                    UsdUVTexture raw, r → roughness (scale / bias : 0,9 → 0,05)
         Normal                   UsdUVTexture raw → normal (variant lod, absente au LOD 30)
+      Names                      toponymes : référence vers kerguelen_names.usda (names_to_usd.py),
+                                 si le fichier existe
 
 Pourquoi un variantSet et des payloads :
     - un variantSet sert à **choisir** une version (les sublayers, eux, s'empilent) ;
@@ -40,7 +42,8 @@ Chemins d'assets relatifs à la racine (./terrain_lod120.usdc) : output/ se dép
 d'un bloc.
 
 Usage : python scripts/assemble_usd.py [--lod lod120] [--textures tex30m]
-(après build_lods.sh, splat.py / splat_to_albedo.py, éventuellement hires_textures.py)
+(après build_lods.sh, splat.py / splat_to_albedo.py, éventuellement hires_textures.py
+et names_to_usd.py)
 """
 
 import argparse
@@ -52,6 +55,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "output"
 OUT = OUTPUT / "kerguelen.usda"
+NAMES = OUTPUT / "kerguelen_names.usda"
 MESH_PATH = "/Kerguelen/terrain"     # prim du maillage dans terrain_lodN.usdc
 MAT = "/Kerguelen/Looks/Terrain"
 
@@ -202,6 +206,13 @@ def main():
         with tset.GetVariantEditContext():
             set_textures(stage, reader, factor, albedo_rel, water_rel)
 
+    # Toponymes : une référence (pas un sublayer) pour qu'ils arrivent sous /Kerguelen.
+    if NAMES.exists():
+        names = UsdGeom.Scope.Define(stage, "/Kerguelen/Names").GetPrim()
+        names.GetReferences().AddReference(f"./{NAMES.name}")
+    else:
+        print("  (pas de toponymes : lancer names_to_usd.py puis relancer assemble_usd.py)")
+
     lod = args.lod if f"{args.lod}" in [f"lod{n}" for n in lods] else f"lod{list(lods)[len(lods) // 2]}"
     tex = args.textures if args.textures in textures else next(iter(textures), None)
     vset.SetVariantSelection(lod)
@@ -212,6 +223,7 @@ def main():
     print(f"Écrit : {OUT.relative_to(ROOT)}")
     print(f"  lod      : {', '.join(f'lod{n}' for n in lods)} (défaut {lod})")
     print(f"  textures : {', '.join(textures) or 'aucune'} (défaut {tex})")
+    print(f"  noms     : {'oui' if NAMES.exists() else 'non'}")
 
 
 if __name__ == "__main__":

@@ -6,11 +6,19 @@ le maillage (variant lod) et son matériau UsdPreviewSurface (albedo, rugosité 
 par le masque d'eau, normal map du LOD ; variant textures). Le script n'ajoute que ce
 que l'USD ne décrit pas : soleil, World, réglages de rendu et de viewport.
 
+Toponymes (/Kerguelen/Names, names_to_usd.py) : un Empty par lieu, renommé avec son vrai
+nom (kerguelen:name) précédé d'une icône par famille (FAMILY_ICONS : ⛰ Mont Ross), affiché dans le viewport (Object › Viewport Display › Name). Ils
+sont rangés dans une collection par famille, sous la collection Names : l'œil de chaque
+collection dans l'Outliner montre ou cache une famille d'un clic (Ctrl + clic sur l'œil :
+elle seule), celui de Names toutes les étiquettes. Visibles au départ : --names.
+
 Usage (depuis la racine du dépôt) :
     blender -b --python scripts/build_scene.py                    # écrit scenes/kerguelen.blend
     blender -b --python scripts/build_scene.py -- autre.blend     # ou un autre fichier
     blender -b --python scripts/build_scene.py -- --lod 60        # maillage 60 m (défaut 120)
     blender -b --python scripts/build_scene.py -- --textures tex10m   # albedo et eau en UDIM 10 m
+    blender -b --python scripts/build_scene.py -- --names Peaks,Lakes  # familles de noms visibles
+                                                                  # (défaut Peaks,Places ; all, none)
     blender --python scripts/build_scene.py                       # ouvre la scène sans l'écrire
                                                                   # (fermer le splash : Échap)
 --udim 3 et --udim 4 restent acceptés (= --textures tex10m / tex7m5).
@@ -42,6 +50,14 @@ USD = ROOT / "output" / "kerguelen.usda"    # racine : variantSets lod et textur
 DEFAULT_BLEND = ROOT / "scenes" / "kerguelen.blend"
 UDIM_ALIASES = {3: "tex10m", 4: "tex7m5"}
 
+NAMES_DEFAULT = "Peaks,Places"   # familles de toponymes visibles à l'ouverture
+# Icône en tête du nom affiché, une par famille. Blender 5.3 embarque Noto Emoji : les
+# emojis s'affichent, en monochrome (couleur du texte, fixée par le thème).
+FAMILY_ICONS = {
+    "Peaks": "⛰", "Glaciers": "❄", "Relief": "🏞", "Islands": "🏝", "Coast": "🏖",
+    "Sea": "⚓", "Lakes": "💧", "Rivers": "〰", "Places": "🏠", "Land": "🌿",
+}
+
 SUN = dict(energy=5.55, rotation_deg=(65, 0, 225))   # soleil rasant (~25°) venant du nord-ouest
 WORLD = dict(color=(0.128, 0.165, 0.238), strength=0.2)  # appoint bleu-gris dans les ombres
 CLIP = (1.0, 500_000.0)   # m : toute l'île (~155 km) visible dans le viewport
@@ -58,6 +74,9 @@ def parse_args():
                     help="variant textures : tex30m (défaut), tex10m, tex7m5")
     ap.add_argument("--udim", type=int, choices=sorted(UDIM_ALIASES),
                     help="raccourci : 3 = tex10m, 4 = tex7m5")
+    ap.add_argument("--names", default=NAMES_DEFAULT,
+                    help=f"familles de toponymes visibles, séparées par des virgules "
+                         f"(défaut {NAMES_DEFAULT} ; all, none)")
     args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.udim:
         args.textures = UDIM_ALIASES[args.udim]
@@ -128,6 +147,50 @@ over "Kerguelen" (
     return meshes[0]
 
 
+def setup_names(scene, visible):
+    """Toponymes : un Empty par lieu (propriété kerguelen:name), sous un Empty de famille
+    (Peaks, Lakes…) lui-même sous Names. Les Empties de famille, tous à l'origine, ne
+    servent qu'à ranger : on les remplace par des collections, qu'on peut cacher en bloc."""
+    places = [o for o in scene.objects if "kerguelen:name" in o]
+    if not places:
+        print("pas de toponymes dans l'USD (names_to_usd.py, puis assemble_usd.py)")
+        return
+    root = bpy.data.collections.new("Names")
+    scene.collection.children.link(root)
+    family_of = {o: o.parent.name.split(".")[0] if o.parent else "Other" for o in places}
+    families = {}
+    for family in sorted(set(family_of.values())):   # ordre alphabétique dans l'Outliner
+        families[family] = bpy.data.collections.new(family)
+        root.children.link(families[family])
+    groups = {o.parent for o in places} | {o.parent.parent for o in places if o.parent}
+    for obj in places:
+        family = family_of[obj]
+        world = obj.matrix_world.copy()   # garder la position en quittant le parent
+        obj.parent = None
+        obj.matrix_world = world
+        for coll in list(obj.users_collection):
+            coll.objects.unlink(obj)
+        families[family].objects.link(obj)
+        # Vrai nom (accents, espaces) précédé de l'icône de la famille ; doublon → .001.
+        # Le nom seul reste dans la propriété kerguelen:name.
+        obj.name = f"{FAMILY_ICONS.get(family, '●')} {obj['kerguelen:name']}"
+        obj.show_name = True
+    for obj in groups - {None}:
+        if obj.type == "EMPTY" and not obj.children:
+            bpy.data.objects.remove(obj)
+
+    wanted = set(families) if visible == "all" else set() if visible == "none" else \
+        {f.strip() for f in visible.split(",") if f.strip()}
+    unknown = wanted - set(families)
+    if unknown:
+        print(f"familles inconnues ignorées : {', '.join(sorted(unknown))} "
+              f"(disponibles : {', '.join(sorted(families))})")
+    layer = bpy.context.view_layer.layer_collection.children[root.name]
+    for name, coll in families.items():
+        layer.children[coll.name].hide_viewport = name not in wanted
+    print(f"toponymes : {len(places)}, visibles : {', '.join(sorted(wanted & set(families))) or 'aucun'}")
+
+
 def tune_material(obj):
     """Le matériau vient de l'USD ; seul le filtrage des textures est réglé ici."""
     for mat in obj.data.materials:
@@ -173,6 +236,9 @@ def set_viewports(terrain):
                     space.overlay.show_axis_x = False
                     space.overlay.show_axis_y = False
                     space.overlay.show_axis_z = False
+                    # Lignes pointillées enfant → parent : les toponymes (Empties) pointent
+                    # tous vers leur famille, à l'origine, d'où un soleil de traits.
+                    space.overlay.show_relationship_lines = False
                     r3d = space.region_3d
                     r3d.view_perspective = "PERSP"
                     r3d.view_location = center
@@ -193,6 +259,7 @@ def main():
 
     terrain = import_terrain(args.lod, args.textures)
     tune_material(terrain)
+    setup_names(scene, args.names)
     build_lighting(scene)
     set_viewports(terrain)
     for obj in scene.objects:   # rien de sélectionné : pas de liseré orange autour de l'île

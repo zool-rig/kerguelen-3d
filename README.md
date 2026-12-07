@@ -26,7 +26,8 @@ kerguelen/
 │       ├── derived/                 # couches dérivées du MNT 30 m (pente, exposition, TPI…)
 │       └── osm/                     # OSM reprojeté (GeoPackage), toponymes (names.csv)
 ├── output/
-│   ├── kerguelen.usda           # USD racine : variantSet lod (assemble_usd.py)
+│   ├── kerguelen.usda           # USD racine : variantSets lod et textures (assemble_usd.py)
+│   ├── kerguelen_names.usda     # toponymes OSM, référencés en /Kerguelen/Names (names_to_usd.py)
 │   ├── terrain_lod{30,60,120,600}.usdc       # maillages, chargés en payload
 │   ├── kerguelen_normal_30_lod{60,120,600}.png  # normal map 16 bits par maillage
 │   ├── kerguelen_splat_30.png   # splat map RGBA : neige, roche, éboulis, végétation
@@ -40,7 +41,8 @@ kerguelen/
 │   ├── download_data.sh         # télécharge les tuiles Copernicus
 │   ├── tif_to_usd.py            # conversion GeoTIFF métrique → maillage USD
 │   ├── build_lods.sh            # MNT, maillage et normal map par LOD, puis la racine
-│   ├── assemble_usd.py          # USD racine : variantSet lod, payloads
+│   ├── assemble_usd.py          # USD racine : variantSets, payloads, matériau, noms
+│   ├── names_to_usd.py          # toponymes OSM → prims USD posés sur le relief
 │   ├── dem_to_normalmap.py      # normal map du MNT 30 m pour le maillage 120 m
 │   ├── derive_layers.sh         # couches dérivées (GDAL), appelle derive_layers.py
 │   ├── derive_layers.py         # northness / eastness, TPI multi-échelle
@@ -139,6 +141,7 @@ Pour chaque résolution N, `build_lods.sh` reprojette le MNT depuis le `.vrt`
     kerguelen:resolution   N
     material:binding       → Looks/Terrain
   Looks/Terrain            Material UsdPreviewSurface (voir ci-dessous)
+  Names                    référence @./kerguelen_names.usda@ (étape 8), si le fichier existe
 ```
 
 | LOD | Grille | Sommets | `.usdc` |
@@ -387,12 +390,47 @@ Résultats de `compare_osm.py` (OSM du 5 décembre 2026) :
   non aplanis dans le MNT). Le masque d'eau de l'étape 6 prend donc l'union des deux
   (2,7 % → 3,6 % de la terre).
 
+#### Toponymes dans l'USD
+
+```bash
+python scripts/names_to_usd.py   # → output/kerguelen_names.usda (~1 s)
+python scripts/assemble_usd.py   # ajoute la référence /Kerguelen/Names à la racine
+```
+
+Un `Xform` par lieu, rangé par famille sous `/Kerguelen/Names` :
+
+| Famille | Types OSM | Lieux |
+|---|---|---|
+| `Peaks` | peak, volcano | 222 |
+| `Lakes` | lake, pond, lagoon, reservoir, water | 222 |
+| `Places` | locality, hamlet, village, town, isolated_dwelling | 214 |
+| `Rivers` | river, stream, spring | 195 |
+| `Sea` | bay, fjord, channel, strait, detroit, anse | 142 |
+| `Islands` | island, islet, archipelago | 84 |
+| `Coast` | cape, peninsula, isthmus, beach, shingle | 62 |
+| `Relief` | saddle, ridge, valley, cliff, bare_rock, cave_entrance | 39 |
+| `Glaciers` | glacier | 29 |
+| `Land` | grassland, wetland | 16 |
+
+- **Position** : `xformOp:translate` = (x, altitude, −y), mêmes axes que le terrain.
+  L'altitude est lue dans le MNT 30 m (bilinéaire, 0 sur la mer) ; pour un sommet, c'est
+  le maximum dans un rayon de 200 m, car le nœud OSM tombe rarement pile sur le point haut
+  (Mont Ross : ~280 m d'écart). Le MNT plafonne à 1 664 m (Mont Ross, ~1 850 m en
+  réalité : le radar sous-estime le sommet). Exagération ×1.
+- **Nom** : le prim porte un nom ASCII (`Anse_de_l_Antarctique`, suffixe `_2` en cas de
+  doublon dans une famille) ; le vrai nom est dans `displayName` (usdview, Maya) et dans
+  l'attribut `kerguelen:name`.
+- **Attributs** `kerguelen:` : `name`, `kind` (type OSM), `elevation` (m), `areaKm2`
+  (0 pour un point ou une rivière), `osm` (identifiant).
+- Dans Blender, chaque lieu devient un Empty (attributs en propriétés personnalisées).
+
 ### 9. Scène Blender
 
 ```bash
 blender -b --python scripts/build_scene.py                       # écrit scenes/kerguelen.blend (~4 s)
 blender -b --python scripts/build_scene.py -- --lod 60           # maillage 60 m (défaut 120)
 blender -b --python scripts/build_scene.py -- --textures tex10m  # albedo et eau en UDIM 10 m
+blender -b --python scripts/build_scene.py -- --names Peaks,Lakes # noms visibles (défaut Peaks,Places ; all, none)
 blender --python scripts/build_scene.py                          # ouvre la scène sans l'écrire
 ```
 
@@ -409,6 +447,16 @@ rasant venant du nord-ouest, un World bleu-gris faible, un clipping de 1 m à 50
 une vue cadrée sur l'île (shading laissé en *Solid* : *Material Preview* charge toutes
 les textures à l'ouverture). Réécrit `scenes/kerguelen.blend` : faire les réglages durables
 dans le script plutôt que dans le `.blend`.
+
+**Toponymes** : chaque lieu de `/Kerguelen/Names` devient un Empty qui porte son vrai nom
+(`kerguelen:name`, accents compris ; doublon → `.001`), précédé d'une icône par famille
+(⛰ sommets, ❄ glaciers, 🏞 relief, 🏝 îles, 🏖 côte, ⚓ mer, 💧 lacs, 〰 rivières, 🏠 lieux
+habités, 🌿 milieux ; monochromes, Blender embarquant Noto Emoji), et l'affiche dans le viewport
+(*Object › Viewport Display › Name*). Les Empties de famille de l'USD, tous à l'origine,
+sont remplacés par des collections (`Names › Peaks`, `Lakes`…) : c'est le « contrôleur »
+de visibilité. Dans l'Outliner, l'œil d'une collection montre ou cache une famille,
+Ctrl + clic l'isole, l'œil de `Names` coupe toutes les étiquettes. Visibles à l'ouverture :
+`--names` (défaut `Peaks,Places`). Les lignes de relation sont masquées (*Overlays*).
 
 L'import USD de Blender ne permet pas de choisir un variant : le script importe un
 calque temporaire qui sous-calque `kerguelen.usda` et ne change que la sélection
