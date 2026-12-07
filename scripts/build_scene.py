@@ -273,4 +273,6 @@ def main():
         print(f"Écrit : {path}")
 
 
-main()
+# Garde : export_gltf.py importe ce module pour réutiliser import_terrain.
+if __name__ == "__main__":
+    main()

@@ -34,6 +34,10 @@ kerguelen/
 │   ├── kerguelen_water_30.png   # masque d'eau des lacs, bords adoucis
 │   ├── kerguelen_albedo_30.png  # couleur de base sRGB, 6000 × 6500
 │   └── udim/                    # albedo, eau, splat à 7,5 m en tuiles UDIM (hires_textures.py)
+├── godot/                       # projet Godot 4.7 (étape 10)
+│   ├── main.tscn                # ciel, soleil, mer, terrain, caméra
+│   ├── scripts/fly_camera.gd    # caméra libre
+│   └── assets/terrain/          # .glb exporté par export_gltf.py (non versionné)
 ├── references/                  # images satellite pour comparer à l'œil (non versionnées)
 ├── scenes/
 │   └── kerguelen.blend          # scène Blender (générée par build_scene.py, non versionnée)
@@ -42,6 +46,7 @@ kerguelen/
 │   ├── tif_to_usd.py            # conversion GeoTIFF métrique → maillage USD
 │   ├── build_lods.sh            # MNT, maillage et normal map par LOD, puis la racine
 │   ├── assemble_usd.py          # USD racine : variantSets, payloads, matériau, noms
+│   ├── export_gltf.py           # USD → glTF pour Godot (dans Blender)
 │   ├── names_to_usd.py          # toponymes OSM → prims USD posés sur le relief
 │   ├── dem_to_normalmap.py      # normal map du MNT 30 m pour le maillage 120 m
 │   ├── derive_layers.sh         # couches dérivées (GDAL), appelle derive_layers.py
@@ -462,6 +467,54 @@ L'import USD de Blender ne permet pas de choisir un variant : le script importe 
 calque temporaire qui sous-calque `kerguelen.usda` et ne change que la sélection
 (`over "Kerguelen" (variants = {string lod = "lod60" …})`). Au LOD 30, l'import prend
 ~10 s et 3,7 Go de RAM, sans normal map.
+
+### 10. Projet Godot
+
+```bash
+blender -b --python scripts/export_gltf.py               # → godot/assets/terrain/kerguelen_lod120.glb (81 Mo, ~15 s)
+blender -b --python scripts/export_gltf.py -- --lod 600  # maillage léger pour tester
+godot --path godot                                       # lance la scène (godot -e --path godot : éditeur)
+```
+
+Godot (4.7) n'importe pas l'USD : `export_gltf.py` fait lire `kerguelen.usda` par
+Blender (même import que `build_scene.py`, variant `tex30m`) puis écrit un `.glb` :
+
+- **maillage** du LOD avec ses normales et le seul jeu d'UV `st` (glTF ne connaît pas
+  l'UDIM : `st_x3` / `st_x4` sont retirées) ;
+- **matériau** : albedo, normal map, et rugosité en texture *metallicRoughness*
+  (G = rugosité, calculée depuis le masque d'eau : glTF n'a pas de *Multiply Add*) ;
+- **toponymes** : un nœud par lieu (`Names/Peaks/Mont_Ross`), attributs `kerguelen:*` en
+  *extras* glTF, que Godot range dans les métadonnées du nœud :
+  `node.get_meta("extras")["kerguelen:name"]` ;
+- **repère** : la rotation Y-up → Z-up de l'import est figée dans les données ; dans Godot,
+  X est, Y haut, −Z nord, 1 unité = 1 m, comme l'USD. Les coordonnées vont jusqu'à
+  ~100 km : en float32, la précision reste sous le centimètre.
+
+Le `.glb` et le cache `godot/.godot/` ne sont pas versionnés. La scène `godot/main.tscn` :
+ciel procédural, soleil rasant du nord-ouest (comme dans Blender), brouillard léger
+(perspective aérienne), mer (plan à 0,5 m, sous le trait de côte à 1 m), caméra à 40 km
+d'altitude au sud de l'île, `far` = 1 000 km (l'horizon est à ~700 km vu de 40 km).
+
+#### Caméra libre (`godot/scripts/fly_camera.gd`)
+
+Commandes : souris pour regarder, Z Q S D pour avancer et se décaler (touches physiques
+W A S D : la même position sur AZERTY et QWERTY), Espace / Maj pour monter et descendre,
+molette pour la vitesse (5 m/s à 50 km/s), Échap pour rendre la souris, clic pour la
+reprendre. Altitude bornée entre 2 m et 100 km, tangage à ±89°.
+
+Repères qui ont servi à l'écrire :
+
+- **Souris** : `Input.mouse_mode = Input.MOUSE_MODE_CAPTURED` dans `_ready()`. Dans
+  `_unhandled_input`, un `InputEventMouseMotion` donne `event.relative` (pixels) : lacet
+  sur `rotation.y`, tangage sur `rotation.x` borné à ±89° (`clampf`). L'ordre d'Euler par
+  défaut de Godot est YXZ : les deux angles restent indépendants, sans roulis.
+- **Clavier** : `Input.is_physical_key_pressed(KEY_W)` lit la *position* de la touche :
+  W, A, S, D sur un clavier QWERTY donnent Z, Q, S, D sur AZERTY. Construire une direction
+  locale (x, y, z), puis la passer dans le repère de la caméra : `global_basis * dir`.
+- **Vitesse** : l'île fait 180 km, une vitesse fixe ne va pas. Molette pour la multiplier
+  (`InputEventMouseButton`, `MOUSE_BUTTON_WHEEL_UP` / `DOWN`), Maj pour accélérer, ou
+  une vitesse proportionnelle à l'altitude (`max(20.0, position.y)`).
+- **Échap** pour rendre la souris (`MOUSE_MODE_VISIBLE`), clic pour la reprendre.
 
 ## Source des données
 

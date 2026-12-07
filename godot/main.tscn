@@ -1,0 +1,58 @@
+[gd_scene format=3 uid="uid://ja3lto4qlnja"]
+
+[ext_resource type="PackedScene" uid="uid://bvqprsqen5cc2" path="res://assets/terrain/kerguelen_lod120.glb" id="1_terrain"]
+[ext_resource type="Script" uid="uid://dx3825llpcg3u" path="res://scripts/fly_camera.gd" id="2_camera"]
+
+[sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
+sky_top_color = Color(0.32, 0.45, 0.62, 1)
+sky_horizon_color = Color(0.68, 0.73, 0.78, 1)
+ground_bottom_color = Color(0.2, 0.25, 0.3, 1)
+ground_horizon_color = Color(0.42, 0.48, 0.55, 1)
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_mat")
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 3
+ambient_light_energy = 0.6
+tonemap_mode = 4
+fog_enabled = true
+fog_light_color = Color(0.66, 0.72, 0.8, 1)
+fog_density = 3e-06
+fog_aerial_perspective = 0.4
+fog_sky_affect = 0.0
+
+[sub_resource type="StandardMaterial3D" id="sea_mat"]
+albedo_color = Color(0.05, 0.11, 0.16, 1)
+metallic_specular = 0.3
+roughness = 0.55
+
+[sub_resource type="PlaneMesh" id="sea_mesh"]
+material = SubResource("sea_mat")
+size = Vector2(2000000, 2000000)
+
+[node name="Main" type="Node3D" unique_id=273805048]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1114668285]
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=32039566]
+transform = Transform3D(-0.70710677, 0.29883623, -0.6408563, 0, 0.90630776, 0.42261827, 0.70710677, 0.29883623, -0.6408563, 0, 0, 0)
+light_energy = 1.4
+shadow_enabled = true
+directional_shadow_max_distance = 40000.0
+
+[node name="Terrain" parent="." unique_id=1807899603 instance=ExtResource("1_terrain")]
+
+[node name="Sea" type="MeshInstance3D" parent="." unique_id=1518355604]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+cast_shadow = 0
+mesh = SubResource("sea_mesh")
+
+[node name="FlyCamera" type="Camera3D" parent="." unique_id=148325345]
+transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202012, 0, -0.34202012, 0.9396926, 0, 40000, 110000)
+near = 2.0
+far = 1000000.0
+script = ExtResource("2_camera")
