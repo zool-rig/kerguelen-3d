@@ -21,6 +21,7 @@ references/
 # Fichiers annexes créés par GDAL à côté des images
 *.aux.xml
 
-# Godot : cache d'import et terrain exporté (scripts/export_gltf.py)
+# Godot : cache d'import, terrain exporté (scripts/export_gltf.py), icônes (scripts/make_icons.py)
 godot/.godot/
 godot/assets/terrain/
+godot/assets/icons/

@@ -1,0 +1,219 @@
+"""Icônes des familles de toponymes pour Godot, dessinées au QPainter (PySide6).
+
+    python scripts/make_icons.py [--size 128] [--out godot/assets/icons]
+
+Une pastille par famille (Peaks, Relief, Glaciers… comme dans names_to_usd.py) :
+disque de la couleur de la famille, liseré sombre, pictogramme blanc. Écrit
+<out>/<Famille>.png (RGBA, fond transparent) et affiche le dictionnaire des couleurs
+en GDScript, à coller dans place_labels.gd pour teinter les textes de la même couleur.
+
+Les pictogrammes sont décrits dans un repère 0–100 (centre en 50, 50), mis à
+l'échelle de --size : on peut les agrandir sans retoucher les tracés.
+"""
+
+import argparse
+import math
+import os
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # pas d'affichage nécessaire
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import (QBrush, QColor, QGuiApplication, QImage, QPainter,
+                           QPainterPath, QPen, QPolygonF)
+
+ROOT = Path(__file__).resolve().parent.parent
+
+COLORS = {
+    "Peaks": "#8d5b34",
+    "Relief": "#a3826a",
+    "Glaciers": "#5fb8dc",
+    "Islands": "#3e8e5e",
+    "Coast": "#d29a32",
+    "Sea": "#1f4e8c",
+    "Lakes": "#3a8dde",
+    "Rivers": "#2aa3b5",
+    "Places": "#c0392b",
+    "Land": "#76a83a",
+    "Other": "#808080",
+}
+
+WHITE = QColor("white")
+
+
+def poly(*pts):
+    return QPolygonF([QPointF(x, y) for x, y in pts])
+
+
+def wave(p, y, x0=24, x1=76, amp=4, periods=2):
+    """Ligne ondulée horizontale (vagues, rivières)."""
+    path = QPainterPath(QPointF(x0, y))
+    steps = 24
+    for k in range(1, steps + 1):
+        x = x0 + (x1 - x0) * k / steps
+        path.lineTo(x, y - amp * math.sin(2 * math.pi * periods * k / steps))
+    p.drawPath(path)
+
+
+# --- Pictogrammes : p est déjà dans le repère 0–100, plume blanche ----------------
+
+def peaks(p):
+    p.setBrush(WHITE)
+    p.drawPolygon(poly((18, 74), (42, 30), (66, 74)))
+    p.drawPolygon(poly((46, 74), (64, 44), (82, 74)))
+    # limite des neiges sur le grand : ligne brisée en couleur de fond
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(p.background().color(), 3, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.drawPolyline(poly((33, 47), (37, 51), (41, 46), (45, 51), (51, 46)))
+
+
+def relief(p):
+    # deux collines et un col
+    path = QPainterPath(QPointF(16, 72))
+    path.cubicTo(28, 34, 40, 34, 50, 56)
+    path.cubicTo(60, 30, 74, 30, 84, 72)
+    path.closeSubpath()
+    p.setBrush(WHITE)
+    p.drawPath(path)
+
+
+def glaciers(p):
+    pen = QPen(WHITE, 6, Qt.SolidLine, Qt.RoundCap)
+    p.setPen(pen)
+    for k in range(3):
+        a = math.pi / 2 + k * math.pi / 3
+        dx, dy = 30 * math.cos(a), 30 * math.sin(a)
+        p.drawLine(QPointF(50 - dx, 50 - dy), QPointF(50 + dx, 50 + dy))
+        for s in (1, -1):  # petites branches aux deux bouts
+            ex, ey = 50 + s * dx * 0.62, 50 + s * dy * 0.62
+            for t in (0.5, -0.5):
+                b = a + t if s > 0 else a + math.pi + t
+                p.drawLine(QPointF(ex, ey), QPointF(ex + 11 * math.cos(b), ey + 11 * math.sin(b)))
+
+
+def islands(p):
+    p.setBrush(WHITE)
+    path = QPainterPath(QPointF(20, 62))
+    path.cubicTo(30, 36, 70, 36, 80, 62)
+    path.closeSubpath()
+    p.drawPath(path)
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(WHITE, 5, Qt.SolidLine, Qt.RoundCap))
+    wave(p, 74, amp=3, periods=3)
+
+
+def coast(p):
+    # phare : tour, galerie, lanterne
+    p.setBrush(WHITE)
+    p.drawPolygon(poly((40, 80), (44, 40), (56, 40), (60, 80)))
+    p.drawRect(QRectF(38, 34, 24, 6))
+    p.drawPolygon(poly((43, 34), (50, 22), (57, 34)))
+    p.setBrush(p.background())
+    p.setPen(Qt.NoPen)
+    p.drawRect(QRectF(42.5, 54, 15, 6))
+
+
+def sea(p):
+    pen = QPen(WHITE, 6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.NoBrush)
+    p.drawEllipse(QPointF(50, 25), 6, 6)           # anneau
+    p.drawLine(QPointF(50, 31), QPointF(50, 78))   # verge
+    p.drawLine(QPointF(38, 40), QPointF(62, 40))   # jas
+    arc = QPainterPath(QPointF(24, 58))
+    arc.quadTo(28, 80, 50, 78)
+    arc.quadTo(72, 80, 76, 58)
+    p.drawPath(arc)                                # bras
+    p.drawLine(QPointF(24, 58), QPointF(20, 64))
+    p.drawLine(QPointF(76, 58), QPointF(80, 64))
+
+
+def lakes(p):
+    path = QPainterPath(QPointF(50, 18))
+    path.cubicTo(58, 34, 72, 46, 72, 60)
+    path.cubicTo(72, 73, 62, 82, 50, 82)
+    path.cubicTo(38, 82, 28, 73, 28, 60)
+    path.cubicTo(28, 46, 42, 34, 50, 18)
+    p.setBrush(WHITE)
+    p.drawPath(path)
+
+
+def rivers(p):
+    p.setPen(QPen(WHITE, 6, Qt.SolidLine, Qt.RoundCap))
+    p.setBrush(Qt.NoBrush)
+    for y in (36, 52, 68):
+        wave(p, y, x0=22, x1=78, amp=5, periods=1.5)
+
+
+def places(p):
+    p.setBrush(WHITE)
+    p.drawPolygon(poly((20, 50), (50, 22), (80, 50), (72, 50), (72, 78),
+                       (28, 78), (28, 50)))
+    p.setBrush(p.background())
+    p.setPen(Qt.NoPen)
+    p.drawRect(QRectF(44, 58, 12, 20))             # porte
+
+
+def land(p):
+    p.setPen(QPen(WHITE, 5, Qt.SolidLine, Qt.RoundCap))
+    p.setBrush(Qt.NoBrush)
+    for cx in (32, 50, 68):
+        for dx, top in ((-8, 46), (0, 34), (8, 46)):
+            blade = QPainterPath(QPointF(cx, 74))
+            blade.quadTo(cx + dx * 0.2, 58, cx + dx, top + (0 if cx == 50 else 8))
+            p.drawPath(blade)
+
+
+def other(p):
+    p.setBrush(WHITE)
+    p.drawEllipse(QPointF(50, 50), 14, 14)
+
+
+GLYPHS = {"Peaks": peaks, "Relief": relief, "Glaciers": glaciers, "Islands": islands,
+          "Coast": coast, "Sea": sea, "Lakes": lakes, "Rivers": rivers,
+          "Places": places, "Land": land, "Other": other}
+
+
+def draw_icon(family, size):
+    img = QImage(size, size, QImage.Format_ARGB32_Premultiplied)
+    img.fill(Qt.transparent)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.scale(size / 100, size / 100)
+
+    color = QColor(COLORS[family])
+    # pastille : disque coloré + liseré sombre (lisible sur neige comme sur mer)
+    p.setPen(QPen(QColor(20, 20, 20, 230), 4))
+    p.setBrush(color)
+    p.drawEllipse(QPointF(50, 50), 46, 46)
+
+    # pictogramme blanc ; background() = couleur de la pastille, pour les découpes
+    p.setBackground(QBrush(color))
+    p.setPen(QPen(WHITE, 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    GLYPHS[family](p)
+    p.end()
+    return img
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--size", type=int, default=128, help="côté en pixels (défaut 128)")
+    ap.add_argument("--out", type=Path, default=ROOT / "godot/assets/icons")
+    args = ap.parse_args()
+
+    app = QGuiApplication([])  # noqa: F841 (requis par QPainter pour certains tracés)
+    args.out.mkdir(parents=True, exist_ok=True)
+    for family in COLORS:
+        path = args.out / f"{family}.png"
+        if not draw_icon(family, args.size).save(str(path)):
+            raise SystemExit(f"échec de l'écriture de {path}")
+        print(f"{path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}")
+
+    print("\nconst FAMILY_COLORS := {")
+    for family, hex_ in COLORS.items():
+        print(f'\t"{family}": Color("{hex_}"),')
+    print("}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,129 @@
+extends Node
+
+const FAMILY_OF_KIND := {
+	# Peaks (222)
+	"peak": "Peaks",             # 217
+	"volcano": "Peaks",          # 5
+	# Relief (39)
+	"saddle": "Relief",          # 13
+	"valley": "Relief",          # 10
+	"bare_rock": "Relief",       # 8
+	"cave_entrance": "Relief",   # 7
+	"cliff": "Relief",           # 1
+	"ridge": "Relief",           # 0
+	# Glaciers (29)
+	"glacier": "Glaciers",       # 29
+	# Islands (84)
+	"island": "Islands",         # 35
+	"islet": "Islands",          # 28
+	"archipelago": "Islands",    # 21
+	# Coast (62)
+	"cape": "Coast",             # 29
+	"peninsula": "Coast",        # 14
+	"beach": "Coast",            # 7
+	"isthmus": "Coast",          # 6
+	"shingle": "Coast",          # 6
+	# Sea (142)
+	"bay": "Sea",                # 105
+	"fjord": "Sea",              # 20
+	"channel": "Sea",            # 15
+	"strait": "Sea",             # 0
+	"detroit": "Sea",            # 1
+	"anse": "Sea",               # 1
+	# Lakes (222)
+	"lake": "Lakes",             # 110
+	"pond": "Lakes",             # 53
+	"water": "Lakes",            # 49
+	"lagoon": "Lakes",           # 9
+	"reservoir": "Lakes",        # 1
+	# Rivers (195)
+	"river": "Rivers",           # 121
+	"stream": "Rivers",          # 73
+	"spring": "Rivers",          # 1
+	# Places (214)
+	"locality": "Places",        # 181
+	"hamlet": "Places",          # 23
+	"isolated_dwelling": "Places", # 7
+	"village": "Places",         # 2
+	"town": "Places",            # 1 (Port-aux-Français)
+	# Land (16)
+	"grassland": "Land",         # 12
+	"wetland": "Land",           # 4
+}
+const LABEL_DISTANCE_BY_FAMILY := {
+	# Distance max caméra → étiquette (m, en 3D : l'altitude de la caméra compte).
+	# Repères : l'île fait ~180 km, la caméra démarre à 40 km d'altitude.
+	"Islands": 60000.0,    # repères majeurs, peu nombreux et espacés
+	"Glaciers": 40000.0,   # grandes surfaces (Cook…), lisibles de haut
+	"Sea": 30000.0,        # baies et fjords structurent la côte découpée
+	"Peaks": 25000.0,      # 222 sommets : au-delà, la soupe de texte
+	"Places": 20000.0,     # 181 lieux-dits, denses autour du golfe du Morbihan
+	"Coast": 12000.0,      # caps et presqu'îles, détail de côte
+	"Lakes": 10000.0,      # 222 lacs, souvent petits
+	"Relief": 8000.0,      # cols, vallées : utiles au ras du sol
+	"Rivers": 6000.0,      # 195 cours d'eau, très denses
+	"Land": 6000.0,
+	"Other": 10000.0,
+}
+const FAMILY_COLORS := {
+	"Peaks": Color("#8d5b34"), "Relief": Color("#a3826a"), "Glaciers": Color("#5fb8dc"),
+	"Islands": Color("#3e8e5e"), "Coast": Color("#d29a32"), "Sea": Color("#1f4e8c"),
+	"Lakes": Color("#3a8dde"), "Rivers": Color("#2aa3b5"), "Places": Color("#c0392b"),
+	"Land": Color("#76a83a"), "Other": Color("#808080"),
+}
+const FADE_RATIO := 0.3
+const ANCHOR_HEIGHT := 30.0        # m : sort le point du maillage 120 m (lieux posés sur le MNT 30 m)
+const ICON_SIZE := 128.0           # px, côté des PNG de make_icons.py
+const ICON_PIXEL_SIZE := 0.0002
+const LABEL_PIXEL_SIZE := 0.001
+const LABEL_GAP := 5.0             # px de texte entre le haut de l'icône et le bas du texte
+
+
+func apply_visibility(inst: GeometryInstance3D, distance: float) -> void:
+	inst.visibility_range_end = distance
+	inst.visibility_range_end_margin = distance * FADE_RATIO
+	inst.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
+
+func _ready() -> void:
+	for node in get_tree().root.find_children("*", "Node3D", true, false):
+		if not node.has_meta("extras"):
+			continue
+
+		var meta: Dictionary = node.get_meta("extras")
+		if "kerguelen:name" not in meta:
+			continue
+
+		var kind: String = meta.get("kerguelen:kind", "Other")
+		var family: String = FAMILY_OF_KIND.get(kind, "Other")
+		var label_distance: float = LABEL_DISTANCE_BY_FAMILY[family]
+
+		# point d'ancrage commun à l'icône et au texte
+		var anchor := Node3D.new()
+		anchor.position.y = ANCHOR_HEIGHT
+		node.add_child(anchor)
+
+		# icône : posée sur le point (bas de l'icône sur l'ancre)
+		var icon := Sprite3D.new()
+		var texture: Texture2D = load("res://assets/icons/%s.png" % family)
+		icon.texture = texture
+		icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		icon.fixed_size = true
+		icon.pixel_size = ICON_PIXEL_SIZE
+		icon.offset.y = ICON_SIZE / 2.0
+		apply_visibility(icon, label_distance)
+		anchor.add_child(icon)
+
+		# texte : blanc (l'icône porte la couleur), juste au-dessus de l'icône
+		var label := Label3D.new()
+		label.text = meta["kerguelen:name"]
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.fixed_size = true
+		label.pixel_size = LABEL_PIXEL_SIZE
+		label.outline_size = 12
+		label.outline_modulate = Color(0.126, 0.126, 0.126, 1.0)
+		label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		label.offset.y = ICON_SIZE * ICON_PIXEL_SIZE / LABEL_PIXEL_SIZE + LABEL_GAP
+		label.sorting_offset = 0.1  # dessiné devant l'icône si elles se chevauchent
+		apply_visibility(label, label_distance)
+		anchor.add_child(label)

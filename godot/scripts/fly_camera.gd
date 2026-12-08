@@ -16,6 +16,7 @@ const MAX_ALTITUDE := 100000.0
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	speed_multiplier = 20.0
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -38,7 +38,9 @@ kerguelen/
 │   ├── main.tscn                # ciel, soleil, mer, terrain, caméra
 │   ├── scripts/fly_camera.gd    # caméra libre
 │   ├── scripts/hud.gd           # HUD (F3)
-│   └── assets/terrain/          # .glb exporté par export_gltf.py (non versionné)
+│   ├── scripts/place_labels.gd  # noms de lieux (Label3D + icône par famille)
+│   ├── assets/terrain/          # .glb exporté par export_gltf.py (non versionné)
+│   └── assets/icons/            # icônes des familles, make_icons.py (non versionné)
 ├── references/                  # images satellite pour comparer à l'œil (non versionnées)
 ├── scenes/
 │   └── kerguelen.blend          # scène Blender (générée par build_scene.py, non versionnée)
@@ -48,6 +50,7 @@ kerguelen/
 │   ├── build_lods.sh            # MNT, maillage et normal map par LOD, puis la racine
 │   ├── assemble_usd.py          # USD racine : variantSets, payloads, matériau, noms
 │   ├── export_gltf.py           # USD → glTF pour Godot (dans Blender)
+│   ├── make_icons.py            # icônes des familles de toponymes (QPainter) pour Godot
 │   ├── names_to_usd.py          # toponymes OSM → prims USD posés sur le relief
 │   ├── dem_to_normalmap.py      # normal map du MNT 30 m pour le maillage 120 m
 │   ├── derive_layers.sh         # couches dérivées (GDAL), appelle derive_layers.py
@@ -530,6 +533,26 @@ projection locale, latitude / longitude, lieu le plus proche et sa distance.
 - **Lieu le plus proche** : les toponymes sont collectés une fois dans `_ready()` (nœuds
   portant `kerguelen:name` dans `get_meta("extras")`), en (x, −z) comme la caméra ; recherche
   linéaire à la distance horizontale.
+
+#### Noms de lieux (`godot/scripts/place_labels.gd`)
+
+```bash
+.venv/bin/python scripts/make_icons.py   # → godot/assets/icons/<Famille>.png (PySide6, ~1 s)
+```
+
+`make_icons.py` dessine au `QPainter` une pastille par famille (disque de la couleur de la
+famille, pictogramme blanc) ; les couleurs sont dans `COLORS`, et le script les affiche en
+GDScript (`FAMILY_COLORS`). À lancer avant d'ouvrir le projet Godot.
+
+`place_labels.gd` parcourt les nœuds du `.glb` qui portent `kerguelen:name` dans leurs
+extras et ajoute, sur un ancrage remonté de 30 m (les lieux sont posés sur le MNT 30 m, le
+maillage est en 120 m), un `Sprite3D` (icône) et un `Label3D` (nom, blanc à contour sombre)
+juste au-dessus. Les deux sont en `billboard` et `fixed_size` (taille constante à l'écran) ;
+le décalage du texte se déduit des `pixel_size` et de la taille de l'icône. La famille vient
+de `kerguelen:kind` (`FAMILY_OF_KIND`, copie de `FAMILIES` de `names_to_usd.py`), la
+distance d'affichage de `LABEL_DISTANCE_BY_FAMILY` (de 60 km pour les îles à 6 km pour les
+rivières ; distance 3D, l'altitude de la caméra compte), avec un fondu sur 30 % de la
+distance (`visibility_range_end_margin`, en mètres).
 
 ## Source des données
 
