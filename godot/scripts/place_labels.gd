@@ -65,24 +65,28 @@ const LABEL_DISTANCE_BY_FAMILY := {
 	"Land": 6000.0,
 	"Other": 10000.0,
 }
-const FAMILY_COLORS := {
-	"Peaks": Color("#8d5b34"), "Relief": Color("#a3826a"), "Glaciers": Color("#5fb8dc"),
-	"Islands": Color("#3e8e5e"), "Coast": Color("#d29a32"), "Sea": Color("#1f4e8c"),
-	"Lakes": Color("#3a8dde"), "Rivers": Color("#2aa3b5"), "Places": Color("#c0392b"),
-	"Land": Color("#76a83a"), "Other": Color("#808080"),
-}
 const FADE_RATIO := 0.3
 const ANCHOR_HEIGHT := 30.0        # m : sort le point du maillage 120 m (lieux posés sur le MNT 30 m)
 const ICON_SIZE := 128.0           # px, côté des PNG de make_icons.py
 const ICON_PIXEL_SIZE := 0.0002
 const LABEL_PIXEL_SIZE := 0.001
 const LABEL_GAP := 5.0             # px de texte entre le haut de l'icône et le bas du texte
+const E_MIN := 200.0               # Elevation minimum
+const E_MAX := 1400.0              # Elevation maximum
+const D_MIN := 5000.0
+const D_MAX := 60000.0
 
 
 func apply_visibility(inst: GeometryInstance3D, distance: float) -> void:
 	inst.visibility_range_end = distance
 	inst.visibility_range_end_margin = distance * FADE_RATIO
 	inst.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
+
+func peak_distance(elevation: float) -> float:
+	var t := inverse_lerp(E_MIN, E_MAX, elevation)
+	var clamped := clampf(t, 0.0, 1.0)
+	return lerpf(D_MIN, D_MAX, pow(clamped, 1.5))
 
 
 func _ready() -> void:
@@ -97,6 +101,10 @@ func _ready() -> void:
 		var kind: String = meta.get("kerguelen:kind", "Other")
 		var family: String = FAMILY_OF_KIND.get(kind, "Other")
 		var label_distance: float = LABEL_DISTANCE_BY_FAMILY[family]
+		if family == "Peaks":
+			var elevation: float = meta.get("kerguelen:elevation", -1)
+			if elevation >= 0.0:
+				label_distance = peak_distance(elevation)
 
 		# point d'ancrage commun à l'icône et au texte
 		var anchor := Node3D.new()
