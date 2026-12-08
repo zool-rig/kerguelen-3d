@@ -1,4 +1,4 @@
-# Python 3.14 (environnement créé avec uv : uv venv && uv pip install -r requirements.txt)
+# Python 3.14 (environnement créé par scripts/build_all.sh, ou : uv venv && uv pip install -r requirements.txt)
 # Outils en ligne de commande nécessaires en plus : GDAL >= 3.8 (gdalwarp, gdaldem,
 # gdal_calc.py, gdal_proximity.py, gdal_sieve.py, gdal_rasterize, ogr2ogr).
 numpy==2.5.5

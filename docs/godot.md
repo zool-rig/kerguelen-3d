@@ -1,0 +1,102 @@
+# 10. Projet Godot
+
+Toutes les commandes se lancent depuis la racine du dépôt.
+
+```bash
+blender -b --python scripts/export_gltf.py               # → godot/assets/terrain/kerguelen_lod120.glb (81 Mo, ~15 s)
+blender -b --python scripts/export_gltf.py -- --lod 600  # maillage léger pour tester
+godot --path godot                                       # lance la scène (godot -e --path godot : éditeur)
+```
+
+Godot (4.7) n'importe pas l'USD : `export_gltf.py` fait lire `kerguelen.usda` par
+Blender (même import que `build_scene.py`, variant `tex30m`) puis écrit un `.glb` :
+
+- **maillage** du LOD avec ses normales et le seul jeu d'UV `st` (glTF ne connaît pas
+  l'UDIM : `st_x3` / `st_x4` sont retirées) ;
+- **matériau** : albedo, normal map, et rugosité en texture *metallicRoughness*
+  (G = rugosité, calculée depuis le masque d'eau : glTF n'a pas de *Multiply Add*) ;
+- **toponymes** : un nœud par lieu (`Names/Peaks/Mont_Ross`), attributs `kerguelen:*` en
+  *extras* glTF, que Godot range dans les métadonnées du nœud :
+  `node.get_meta("extras")["kerguelen:name"]` ;
+- **repère** : la rotation Y-up → Z-up de l'import est figée dans les données ; dans Godot,
+  X est, Y haut, −Z nord, 1 unité = 1 m, comme l'USD. Les coordonnées vont jusqu'à
+  ~100 km : en float32, la précision reste sous le centimètre.
+
+Le `.glb` et le cache `godot/.godot/` ne sont pas versionnés. La scène `godot/main.tscn` :
+ciel procédural, soleil rasant du nord-ouest (comme dans Blender), brouillard léger
+(perspective aérienne), mer (plan à 0,5 m, sous le trait de côte à 1 m), caméra à 40 km
+d'altitude au sud de l'île, `far` = 1 000 km (l'horizon est à ~700 km vu de 40 km).
+
+## Caméra libre (`godot/scripts/fly_camera.gd`)
+
+Commandes : souris pour regarder, Z Q S D pour avancer et se décaler (touches physiques
+W A S D : la même position sur AZERTY et QWERTY), Espace / Maj pour monter et descendre,
+molette pour la vitesse (5 m/s à 50 km/s), Échap pour rendre la souris, clic pour la
+reprendre. Altitude bornée entre 2 m et 100 km, tangage à ±89°.
+
+Repères qui ont servi à l'écrire :
+
+- **Souris** : `Input.mouse_mode = Input.MOUSE_MODE_CAPTURED` dans `_ready()`. Dans
+  `_unhandled_input`, un `InputEventMouseMotion` donne `event.relative` (pixels) : lacet
+  sur `rotation.y`, tangage sur `rotation.x` borné à ±89° (`clampf`). L'ordre d'Euler par
+  défaut de Godot est YXZ : les deux angles restent indépendants, sans roulis.
+- **Clavier** : `Input.is_physical_key_pressed(KEY_W)` lit la *position* de la touche :
+  W, A, S, D sur un clavier QWERTY donnent Z, Q, S, D sur AZERTY. Construire une direction
+  locale (x, y, z), puis la passer dans le repère de la caméra : `global_basis * dir`.
+- **Vitesse** : l'île fait 180 km, une vitesse fixe ne va pas. Molette pour la multiplier
+  (`InputEventMouseButton`, `MOUSE_BUTTON_WHEEL_UP` / `DOWN`), Maj pour accélérer, ou
+  une vitesse proportionnelle à l'altitude (`max(20.0, position.y)`).
+- **Échap** pour rendre la souris (`MOUSE_MODE_VISIBLE`), clic pour la reprendre.
+
+## HUD (`godot/scripts/hud.gd`)
+
+Affiché par défaut, F3 pour le masquer (action `toggle_hud`). Rafraîchi toutes les 0,2 s :
+FPS, vitesse (m/s, km/h) et multiplicateur, altitude, position est / nord en km dans la
+projection locale, latitude / longitude, lieu le plus proche et sa distance.
+
+- **Lat / lon** : inverse de la Transverse Mercator sphérique, avec les rayons de courbure
+  de l'ellipsoïde à −49,35° (M = 6 372 236,8 m, N = 6 390 461,7 m) :
+  `D = φ0 + y/M`, `lat = asin(sin D / cosh(x/N))`, `lon = λ0 + atan2(sinh(x/N), cos D)`.
+  Écart inférieur à 15 m avec GDAL sur toute l'emprise.
+- **Lieu le plus proche** : les toponymes sont collectés une fois dans `_ready()` (nœuds
+  portant `kerguelen:name` dans `get_meta("extras")`), en (x, −z) comme la caméra ; recherche
+  linéaire à la distance horizontale.
+
+## Noms de lieux (`godot/scripts/place_labels.gd`)
+
+```bash
+.venv/bin/python scripts/make_icons.py   # → godot/assets/icons/<Famille>.png (PySide6, ~1 s)
+```
+
+`make_icons.py` dessine au `QPainter` une pastille par famille (disque de la couleur de la
+famille, pictogramme blanc) ; les couleurs sont dans `COLORS`, et le script les affiche en
+GDScript (`FAMILY_COLORS`). À lancer avant d'ouvrir le projet Godot.
+
+`place_labels.gd` parcourt les nœuds du `.glb` qui portent `kerguelen:name` dans leurs
+extras et ajoute, sur un ancrage remonté de 30 m (les lieux sont posés sur le MNT 30 m, le
+maillage est en 120 m), un `Sprite3D` (icône) et un `Label3D` (nom, blanc à contour sombre)
+juste au-dessus. Les deux sont en `billboard` et `fixed_size` (taille constante à l'écran) ;
+le décalage du texte se déduit des `pixel_size` et de la taille de l'icône. La famille vient
+de `kerguelen:kind` (`FAMILY_OF_KIND`, copie de `FAMILIES` de `names_to_usd.py`), la
+distance d'affichage de `LABEL_DISTANCE_BY_FAMILY` (de 60 km pour les îles à 6 km pour les
+rivières ; distance 3D, l'altitude de la caméra compte), avec un fondu sur 30 % de la
+distance (`visibility_range_end_margin`, en mètres).
+
+Distance des sommets selon l'altitude (`peak_distance`) : interpolation de 5 km à 200 m
+jusqu'à 60 km à 1 400 m, avec une puissance 1,5 pour écraser les sommets moyens (17 des
+222 sommets visibles à 40 km ou plus).
+
+Affichage par famille : chaque famille a son `Node3D` sous `Locations` ; F2 cache tout
+(nœud parent, l'état des familles est conservé), la rangée des chiffres une famille
+(touches physiques, `&` à `à` sur AZERTY) :
+
+| `&` | `é` | `"` | `'` | `(` | `-` | `è` | `_` | `ç` | `à` |
+|---|---|---|---|---|---|---|---|---|---|
+| Peaks | Islands | Glaciers | Sea | Places | Coast | Lakes | Relief | Rivers | Land |
+
+`legend_bar.gd` affiche en haut à droite une case par famille (icône, œil ouvert/fermé,
+touche lue dans l'`InputMap` et traduite selon la disposition du clavier avec
+`DisplayServer.keyboard_get_label_from_physical`), estompée quand F2 cache tout. Elle
+écoute les signaux `family_visibility_changed` et `all_visibility_changed` de
+`PlaceLabels` et se masque avec le HUD (F3). `make_icons.py` génère aussi
+`eye_open.png` et `eye_closed.png`.

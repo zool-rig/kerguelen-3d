@@ -9,7 +9,8 @@
 #                                            (pas pour le LOD 30 : elle serait plate)
 # puis output/kerguelen.usda, la racine.
 #
-# Les fichiers existants sont gardés ; -f les recalcule tous.
+# Les fichiers existants sont gardés ; -f les recalcule tous. La racine n'est réécrite
+# que si un fichier a été calculé (ou si elle manque).
 # Usage : scripts/build_lods.sh [-f] [résolutions…]      ex. scripts/build_lods.sh 60 600
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -33,7 +34,9 @@ T_SRS="+proj=tmerc +lat_0=-49.35 +lon_0=69.5 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +un
 VRT=data/processed/kerguelen.vrt
 DEM30=data/processed/kerguelen_local_30.tif
 
-todo() { [[ $FORCE == 1 || ! -e "$1" ]]; }
+# BUILT=1 dès qu'un fichier est (re)calculé : la racine n'est réécrite que dans ce cas.
+BUILT=0
+todo() { [[ $FORCE == 1 || ! -e "$1" ]] && BUILT=1; }
 
 # Le MNT 30 m sert à toutes les normal maps : il doit exister même si on ne demande pas
 # le LOD 30.
@@ -63,5 +66,7 @@ for N in "${RES[@]}"; do
   fi
 done
 
-echo "== USD racine"
-"$PY" scripts/assemble_usd.py
+if [[ $BUILT == 1 || ! -e output/kerguelen.usda ]]; then
+  echo "== USD racine"
+  "$PY" scripts/assemble_usd.py
+fi

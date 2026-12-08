@@ -1,0 +1,146 @@
+# Étapes 1 à 4. Terrain : MNT, maillages USD, normal map
+
+Toutes les commandes se lancent depuis la racine du dépôt.
+
+## 1. Mosaïque des tuiles
+
+```bash
+mkdir -p data/processed
+cd data/processed && gdalbuildvrt kerguelen.vrt ../raw/copernicus/*.tif && cd ../..
+```
+
+Le VRT stocke des chemins relatifs à son propre emplacement : il doit rester
+dans `data/processed/`, sinon il faut le régénérer.
+
+## 2. Reprojection en mètres
+
+Projection transverse de Mercator locale centrée sur l'archipel
+(lat. -49,35°, long. 69,5°), pixel de 120 m :
+
+```bash
+gdalwarp -overwrite \
+  -t_srs "+proj=tmerc +lat_0=-49.35 +lon_0=69.5 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m" \
+  -tr 120 120 -te -90000 -85000 90000 110000 \
+  -r bilinear -dstnodata -9999 \
+  data/processed/kerguelen.vrt data/processed/kerguelen_local_120.tif
+```
+
+Sans `-overwrite`, gdalwarp écrit dans le fichier existant et garde son
+ancienne emprise. Toujours reprojeter depuis le `.vrt`, jamais depuis un `.tif`
+déjà reprojeté (sinon on rééchantillonne deux fois).
+
+## 3. Maillages USD et LOD
+
+```bash
+scripts/build_lods.sh            # LOD 30, 60, 120, 600 m (~1 min 30, 3,8 Go de RAM max)
+scripts/build_lods.sh 60 600     # seulement certains LOD ; -f pour tout recalculer
+```
+
+Pour chaque résolution N, `build_lods.sh` reprojette le MNT depuis le `.vrt`
+(`kerguelen_local_N.tif`), construit le maillage (`tif_to_usd.py` →
+`output/terrain_lodN.usdc`) et sa normal map (étape 4), puis écrit la racine
+`output/kerguelen.usda` (`assemble_usd.py`) :
+
+```
+/Kerguelen                 defaultPrim
+  variantSet lod      = lod30 | lod60 | lod120 (défaut) | lod600
+  variantSet textures = tex30m (défaut) | tex10m | tex7m5    (selon les fichiers présents)
+  Terrain                  payload @./terrain_lodN.usdc@</Kerguelen/terrain> (variant lod)
+    kerguelen:resolution   N
+    material:binding       → Looks/Terrain
+  Looks/Terrain            Material UsdPreviewSurface (voir ci-dessous)
+  Names                    référence @./kerguelen_names.usda@ (étape 8), si le fichier existe
+```
+
+| LOD | Grille | Sommets | `.usdc` |
+|---|---|---|---|
+| 30 m | 6000 × 6500 | 8,1 M | 392 Mo |
+| 60 m | 3000 × 3250 | 2,1 M | 101 Mo |
+| 120 m | 1500 × 1625 | 0,54 M | 26 Mo |
+| 600 m | 300 × 325 | 27 k | 1,3 Mo |
+
+- **variantSet** pour choisir une version (les sublayers, eux, s'empilent) ;
+  **payload** pour ne lire un maillage que s'il est sélectionné et chargé
+  (`Usd.Stage.Open(…, Usd.Stage.LoadNone)` n'en lit aucun).
+- **Résolutions possibles** : la grille doit tomber juste sur l'emprise (180 × 195 km)
+  et s'emboîter dans la grille 30 m, donc N divise 15 000 et est un multiple de 30 :
+  30, 60, 120, 150, 300, 600, 750, 1 500. Avec 480 m (406,25 lignes), gdalwarp
+  élargirait l'emprise et les UV ne s'aligneraient plus ; le script refuse.
+- Un seul LOD est actif à la fois sur toute l'île : pas de fissure entre résolutions
+  (le problème se posera avec le découpage en tuiles).
+
+**Matériau** (`/Kerguelen/Looks/Terrain`, commun à tous les variants) :
+
+| Nœud | Type | Rôle |
+|---|---|---|
+| `Surface` | `UsdPreviewSurface` | metallic 0 |
+| `StReader` | `UsdPrimvarReader_float2` | primvar `st` |
+| `Albedo` | `UsdUVTexture`, sRGB | → `diffuseColor` |
+| `Water` | `UsdUVTexture`, raw | `r` → `roughness`, scale −0,85 / bias 0,9 : 0,9 (terre) → 0,05 (lac) |
+| `Normal` | `UsdUVTexture`, raw | → `normal`, scale 2 / bias −1 ; défini dans le variant `lod` (pas au LOD 30) |
+| `UdimSt` | `UsdPrimvarReader_float2` | primvar `st_x3` / `st_x4`, variants `tex10m` et `tex7m5` seulement |
+
+UsdPreviewSurface n'a pas de *Map Range* : les remappages passent par les entrées
+`scale` / `bias` de `UsdUVTexture` (sortie = texture × scale + bias). Chaque variant
+n'ajoute que ce qui dépend de lui : la normal map pour `lod`, les fichiers albedo / eau
+et le facteur UDIM pour `textures`. Les textures étant produites aux étapes 6 et
+suivantes, relancer `python scripts/assemble_usd.py` après elles (et après
+`hires_textures.py` pour les variants UDIM). Vérifié avec `usdchecker` et sur les
+12 combinaisons de variants.
+
+Un maillage seul, à la main :
+
+```bash
+python scripts/tif_to_usd.py data/processed/kerguelen_local_120.tif output/terrain_lod120.usdc
+```
+
+Options utiles :
+
+| Option        | Défaut      | Effet                                                         |
+|---------------|-------------|---------------------------------------------------------------|
+| `--exag`      | `1`         | exagération verticale                                         |
+| `--sea-level` | `1`         | altitude (m) du trait de côte ; les cellules sont découpées le long de cette ligne |
+| `--step`      | `1`         | ne garder qu'un pixel sur N, pour un aperçu rapide            |
+| `--name`      | `Kerguelen` | nom du prim racine                                            |
+| `--udim`      | `3 4`       | primvars `st_xF` = `st` × F pour les textures UDIM ; `--udim` seul : aucune |
+
+Préférer `.usdc` (binaire) ; `.usda` seulement pour inspecter, avec `--step 8`.
+
+Conventions du maillage : 1 unité = 1 m, axe vertical Y, X vers l'est,
+-Z vers le nord. Les sommets sont au centre des pixels et les UV valent
+`u = (i + 0.5) / cols`, `v = 1 - (j + 0.5) / rows` : u et v vont de 0 à 1
+**bord à bord** sur l'emprise `-te`. Toute texture reprojetée avec les mêmes
+`-t_srs` et `-te`, quelle que soit sa résolution, s'aligne donc sur le maillage.
+
+Le maillage porte des **normales lissées par sommet** (`normals`, interpolation
+`vertex`), calculées depuis le gradient du MNT comme dans `dem_to_normalmap.py`.
+Pas besoin de *Shade Smooth* dans Blender : ce sont les normales qu'attend la normal map.
+
+## 4. Normal map
+
+Détail du relief à 30 m, appliqué à un maillage plus grossier (bake haute → basse
+résolution fait en numpy). `build_lods.sh` en fait une par LOD, sauf au LOD 30 où le
+maillage porte déjà tout le relief du MNT. À la main : d'abord le MNT à 30 m, même
+projection, même emprise :
+
+```bash
+gdalwarp -overwrite \
+  -t_srs "+proj=tmerc +lat_0=-49.35 +lon_0=69.5 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m" \
+  -tr 30 30 -te -90000 -85000 90000 110000 \
+  -r bilinear -dstnodata -9999 -co COMPRESS=DEFLATE -co PREDICTOR=3 -co TILED=YES \
+  data/processed/kerguelen.vrt data/processed/kerguelen_local_30.tif
+
+python scripts/dem_to_normalmap.py \
+  data/processed/kerguelen_local_30.tif data/processed/kerguelen_local_120.tif \
+  output/kerguelen_normal_30_lod120.png
+```
+
+- Espace **tangent**, convention **OpenGL** (vert = +v = nord) : Blender et Godot.
+  Dans Maya, régler le bump 2D sur *Tangent Space Normals*.
+- Le repère tangent est celui du maillage (T = est, B = nord, N = normale du
+  maillage interpolée) : la map ne contient que le détail que le maillage n'a pas.
+  Elle n'est donc valable que pour le maillage du même MNT (`lodN` ↔
+  `kerguelen_local_N.tif`), avec le même `--exag` (option du script, défaut 1).
+  Au LOD 600, elle porte presque tout le relief.
+- Mer et nodata : normale plate (0,5 ; 0,5 ; 1).
+- Dans Blender, charger l'image en *Non-Color*. Environ 25 s et 3 Go de RAM.
