@@ -39,6 +39,7 @@ kerguelen/
 │   ├── scripts/fly_camera.gd    # caméra libre
 │   ├── scripts/hud.gd           # HUD (F3)
 │   ├── scripts/place_labels.gd  # noms de lieux (Label3D + icône par famille)
+│   ├── scripts/legend_bar.gd    # barre des familles (icône, œil, touche)
 │   ├── assets/terrain/          # .glb exporté par export_gltf.py (non versionné)
 │   └── assets/icons/            # icônes des familles, make_icons.py (non versionné)
 ├── references/                  # images satellite pour comparer à l'œil (non versionnées)
@@ -553,6 +554,25 @@ de `kerguelen:kind` (`FAMILY_OF_KIND`, copie de `FAMILIES` de `names_to_usd.py`)
 distance d'affichage de `LABEL_DISTANCE_BY_FAMILY` (de 60 km pour les îles à 6 km pour les
 rivières ; distance 3D, l'altitude de la caméra compte), avec un fondu sur 30 % de la
 distance (`visibility_range_end_margin`, en mètres).
+
+Distance des sommets selon l'altitude (`peak_distance`) : interpolation de 5 km à 200 m
+jusqu'à 60 km à 1 400 m, avec une puissance 1,5 pour écraser les sommets moyens (17 des
+222 sommets visibles à 40 km ou plus).
+
+Affichage par famille : chaque famille a son `Node3D` sous `Locations` ; F2 cache tout
+(nœud parent, l'état des familles est conservé), la rangée des chiffres une famille
+(touches physiques, `&` à `à` sur AZERTY) :
+
+| `&` | `é` | `"` | `'` | `(` | `-` | `è` | `_` | `ç` | `à` |
+|---|---|---|---|---|---|---|---|---|---|
+| Peaks | Islands | Glaciers | Sea | Places | Coast | Lakes | Relief | Rivers | Land |
+
+`legend_bar.gd` affiche en haut à droite une case par famille (icône, œil ouvert/fermé,
+touche lue dans l'`InputMap` et traduite selon la disposition du clavier avec
+`DisplayServer.keyboard_get_label_from_physical`), estompée quand F2 cache tout. Elle
+écoute les signaux `family_visibility_changed` et `all_visibility_changed` de
+`PlaceLabels` et se masque avec le HUD (F3). `make_icons.py` génère aussi
+`eye_open.png` et `eye_closed.png`.
 
 ## Source des données
 

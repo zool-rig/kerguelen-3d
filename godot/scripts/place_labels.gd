@@ -1,4 +1,6 @@
-extends Node
+# place_labels.gd
+class_name PlaceLabels
+extends Node3D
 
 const FAMILY_OF_KIND := {
 	# Peaks (222)
@@ -65,6 +67,18 @@ const LABEL_DISTANCE_BY_FAMILY := {
 	"Land": 6000.0,
 	"Other": 10000.0,
 }
+const FAMILY_ORDER := [
+	"Peaks",
+	"Islands",
+	"Glaciers",
+	"Sea",
+	"Places",
+	"Coast",
+	"Lakes",
+	"Relief",
+	"Rivers",
+	"Land",
+]
 const FADE_RATIO := 0.3
 const ANCHOR_HEIGHT := 30.0        # m : sort le point du maillage 120 m (lieux posés sur le MNT 30 m)
 const ICON_SIZE := 128.0           # px, côté des PNG de make_icons.py
@@ -75,6 +89,11 @@ const E_MIN := 200.0               # Elevation minimum
 const E_MAX := 1400.0              # Elevation maximum
 const D_MIN := 5000.0
 const D_MAX := 60000.0
+
+var family_nodes: Dictionary[String, Node3D] = {}
+
+signal family_visibility_changed(family: String, shown: bool)
+signal all_visibility_changed(shown: bool)
 
 
 func apply_visibility(inst: GeometryInstance3D, distance: float) -> void:
@@ -90,6 +109,12 @@ func peak_distance(elevation: float) -> float:
 
 
 func _ready() -> void:
+	for family in FAMILY_ORDER:
+		var family_node := Node3D.new()
+		family_node.name = family
+		add_child(family_node)
+		family_nodes[family] = family_node
+
 	for node in get_tree().root.find_children("*", "Node3D", true, false):
 		if not node.has_meta("extras"):
 			continue
@@ -100,6 +125,8 @@ func _ready() -> void:
 
 		var kind: String = meta.get("kerguelen:kind", "Other")
 		var family: String = FAMILY_OF_KIND.get(kind, "Other")
+		if family not in family_nodes:
+			continue
 		var label_distance: float = LABEL_DISTANCE_BY_FAMILY[family]
 		if family == "Peaks":
 			var elevation: float = meta.get("kerguelen:elevation", -1)
@@ -108,8 +135,8 @@ func _ready() -> void:
 
 		# point d'ancrage commun à l'icône et au texte
 		var anchor := Node3D.new()
-		anchor.position.y = ANCHOR_HEIGHT
-		node.add_child(anchor)
+		family_nodes[family].add_child(anchor)
+		anchor.global_position = node.global_position + Vector3.UP * ANCHOR_HEIGHT
 
 		# icône : posée sur le point (bas de l'icône sur l'ancre)
 		var icon := Sprite3D.new()
@@ -135,3 +162,19 @@ func _ready() -> void:
 		label.sorting_offset = 0.1  # dessiné devant l'icône si elles se chevauchent
 		apply_visibility(label, label_distance)
 		anchor.add_child(label)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_labels_all"):
+		visible = not visible
+		all_visibility_changed.emit(visible)
+		get_viewport().set_input_as_handled()
+		return
+		
+	for family in FAMILY_ORDER:
+		if event.is_action_pressed("toggle_labels_" + family.to_lower()):
+			var family_node := family_nodes[family]
+			family_node.visible = not family_node.visible
+			family_visibility_changed.emit(family, family_node.visible)
+			get_viewport().set_input_as_handled()
+			return

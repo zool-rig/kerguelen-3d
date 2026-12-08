@@ -4,7 +4,8 @@
 
 Une pastille par famille (Peaks, Relief, Glaciers… comme dans names_to_usd.py) :
 disque de la couleur de la famille, liseré sombre, pictogramme blanc. Écrit
-<out>/<Famille>.png (RGBA, fond transparent) et affiche le dictionnaire des couleurs
+<out>/<Famille>.png (RGBA, fond transparent), plus eye_open.png / eye_closed.png
+(œil blanc à contour sombre, sans pastille, pour l'état visible / caché), et affiche le dictionnaire des couleurs
 en GDScript, à coller dans place_labels.gd pour teinter les textes de la même couleur.
 
 Les pictogrammes sont décrits dans un repère 0–100 (centre en 50, 50), mis à
@@ -194,6 +195,54 @@ def draw_icon(family, size):
     p.end()
     return img
 
+# --- Œil (visible / caché) : blanc à contour sombre, sans pastille ----------------
+
+DARK = QColor(20, 20, 20, 230)
+
+
+def outlined(p, path, width, fill=False):
+    """Trace path deux fois : contour sombre épais, puis blanc par-dessus."""
+    for color, w in ((DARK, width + 6), (WHITE, width)):
+        p.setPen(QPen(color, w, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setBrush(color if fill else Qt.NoBrush)
+        p.drawPath(path)
+
+
+def eye_open(p):
+    lids = QPainterPath(QPointF(12, 50))
+    lids.quadTo(50, 10, 88, 50)
+    lids.quadTo(50, 90, 12, 50)
+    outlined(p, lids, 6)
+    iris = QPainterPath()
+    iris.addEllipse(QPointF(50, 50), 13, 13)
+    outlined(p, iris, 2, fill=True)
+    p.setPen(Qt.NoPen)
+    p.setBrush(DARK)
+    p.drawEllipse(QPointF(50, 50), 5, 5)       # pupille
+
+
+def eye_closed(p):
+    lid = QPainterPath(QPointF(12, 44))
+    lid.quadTo(50, 80, 88, 44)                  # paupière fermée, arc vers le bas
+    for x0, y0, x1, y1 in ((24, 58, 18, 70), (40, 64, 37, 77), (60, 64, 63, 77), (76, 58, 82, 70)):
+        lid.moveTo(x0, y0)
+        lid.lineTo(x1, y1)                       # cils
+    outlined(p, lid, 6)
+
+
+EYES = {"eye_open": eye_open, "eye_closed": eye_closed}
+
+
+def draw_eye(name, size):
+    img = QImage(size, size, QImage.Format_ARGB32_Premultiplied)
+    img.fill(Qt.transparent)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.scale(size / 100, size / 100)
+    EYES[name](p)
+    p.end()
+    return img
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -203,9 +252,11 @@ def main():
 
     app = QGuiApplication([])  # noqa: F841 (requis par QPainter pour certains tracés)
     args.out.mkdir(parents=True, exist_ok=True)
-    for family in COLORS:
-        path = args.out / f"{family}.png"
-        if not draw_icon(family, args.size).save(str(path)):
+    images = [(f, draw_icon(f, args.size)) for f in COLORS]
+    images += [(name, draw_eye(name, args.size)) for name in EYES]
+    for name, img in images:
+        path = args.out / f"{name}.png"
+        if not img.save(str(path)):
             raise SystemExit(f"échec de l'écriture de {path}")
         print(f"{path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}")
 

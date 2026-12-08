@@ -4,6 +4,7 @@
 [ext_resource type="Script" uid="uid://dx3825llpcg3u" path="res://scripts/fly_camera.gd" id="2_camera"]
 [ext_resource type="Script" uid="uid://dha7lhsqf8hqy" path="res://scripts/hud.gd" id="3_h2yge"]
 [ext_resource type="Script" uid="uid://cpbcdkt251r80" path="res://scripts/place_labels.gd" id="4_1bvp3"]
+[ext_resource type="Script" uid="uid://dled80i60wua7" path="res://scripts/legend_bar.gd" id="5_272bh"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.32, 0.45, 0.62, 1)
@@ -87,7 +88,28 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_1bvp3")
 [node name="Label" type="Label" parent="HUD/PanelContainer" unique_id=858607538]
 layout_mode = 2
 theme_override_fonts/font = SubResource("SystemFont_lquwl")
-text = "HUD"
 
-[node name="locations" type="Node3D" parent="." unique_id=1623082623]
+[node name="Locations" type="Node3D" parent="." unique_id=1623082623]
 script = ExtResource("4_1bvp3")
+
+[node name="LegendBar" type="CanvasLayer" parent="." unique_id=575367897 node_paths=PackedStringArray("labels")]
+script = ExtResource("5_272bh")
+labels = NodePath("../Locations")
+
+[node name="MarginContainer" type="MarginContainer" parent="LegendBar" unique_id=1159466141]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -40.0
+offset_bottom = 40.0
+grow_horizontal = 0
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+
+[node name="PanelContainer" type="PanelContainer" parent="LegendBar/MarginContainer" unique_id=973637019]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_1bvp3")
+
+[node name="HBoxContainer" type="HBoxContainer" parent="LegendBar/MarginContainer/PanelContainer" unique_id=2042710398]
+layout_mode = 2
+theme_override_constants/separation = 6
