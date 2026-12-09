@@ -12,7 +12,13 @@ d'OpenStreetMap, une chaîne de scripts produit :
 - **une scène Blender** reconstruite à partir de cet USD ;
 - **un projet Godot** où l'on survole l'île, avec les noms des lieux.
 
-<!-- Illustrations à venir : vue Godot, scène Blender, splat map. -->
+![L'archipel des Kerguelen vu du sud : la calotte Cook enneigée à gauche, les fjords et la péninsule Courbet à droite](docs/img/kerguelen.jpg)
+
+*L'archipel vu du sud, rendu Cycles de la scène Blender (relief exagéré ×2).*
+
+![Le Mont Ross enneigé au-dessus de versants herbeux, la mer au premier plan](docs/img/kerguelen_ross.jpg)
+
+*Le Mont Ross (1 850 m), point culminant de l'archipel : maillage à 30 m, relief réel (×1).*
 
 Le dépôt ne contient que le code et la documentation : les données se téléchargent, tout
 le reste se régénère avec les scripts.
