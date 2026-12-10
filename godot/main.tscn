@@ -48,9 +48,6 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
-[sub_resource type="SystemFont" id="SystemFont_lquwl"]
-font_names = PackedStringArray("Monospace")
-
 [node name="Main" type="Node3D" unique_id=273805048]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1114668285]
@@ -82,13 +79,7 @@ camera = NodePath("../FlyCamera")
 [node name="PanelContainer" type="PanelContainer" parent="HUD" unique_id=312121397]
 offset_left = 8.0
 offset_top = 8.0
-offset_right = 78.0
-offset_bottom = 63.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_1bvp3")
-
-[node name="Label" type="Label" parent="HUD/PanelContainer" unique_id=858607538]
-layout_mode = 2
-theme_override_fonts/font = SubResource("SystemFont_lquwl")
 
 [node name="Locations" type="Node3D" parent="." unique_id=1623082623]
 script = ExtResource("4_1bvp3")

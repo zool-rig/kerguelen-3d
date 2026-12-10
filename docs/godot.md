@@ -50,9 +50,13 @@ Repères qui ont servi à l'écrire :
 
 ## HUD (`godot/scripts/hud.gd`)
 
-Affiché par défaut, F3 pour le masquer (action `toggle_hud`). Rafraîchi toutes les 0,2 s :
-FPS, vitesse (m/s, km/h) et multiplicateur, altitude, position est / nord en km dans la
-projection locale, latitude / longitude, lieu le plus proche et sa distance.
+Affiché par défaut, F3 pour le masquer (action `toggle_hud`). Rafraîchi toutes les 0,2 s.
+Tableau à deux colonnes (intitulé gris | valeur blanche en chasse fixe, alignée à droite)
+construit dans `_ready()` depuis `ROWS` : lieu le plus proche (avec l'icône de sa famille)
+et sa distance ; latitude / longitude en degrés et minutes décimales (49°35,49′ S) ;
+position est / nord en km dans la projection locale ; altitude ; vitesse en km/h
+(moyenne glissante, `SPEED_SMOOTHING`) et multiplicateur ; FPS. Nombres à la française
+(virgule décimale, espace fine entre les milliers).
 
 - **Lat / lon** : inverse de la Transverse Mercator sphérique, avec les rayons de courbure
   de l'ellipsoïde à −49,35° (M = 6 372 236,8 m, N = 6 390 461,7 m) :
