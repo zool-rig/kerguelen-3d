@@ -94,9 +94,17 @@ Affichage par famille : chaque famille a son `Node3D` sous `Locations` ; F2 cach
 |---|---|---|---|---|---|---|---|---|---|
 | Peaks | Islands | Glaciers | Sea | Places | Coast | Lakes | Relief | Rivers | Land |
 
-`legend_bar.gd` affiche en haut à droite une case par famille (icône, œil ouvert/fermé,
-touche lue dans l'`InputMap` et traduite selon la disposition du clavier avec
-`DisplayServer.keyboard_get_label_from_physical`), estompée quand F2 cache tout. Elle
+`legend_bar.gd` affiche en haut à droite une case par famille (icône, œil ouvert/fermé),
+estompée quand F2 cache tout. Elle
 écoute les signaux `family_visibility_changed` et `all_visibility_changed` de
 `PlaceLabels` et se masque avec le HUD (F3). `make_icons.py` génère aussi
 `eye_open.png` et `eye_closed.png`.
+
+## Aide des commandes (`godot/scripts/help_panel.gd`)
+
+Panneau semi-transparent en bas à gauche, visible au lancement, F1 pour le masquer
+(action `toggle_help`). Les lignes sont dans `ENTRIES` (actions, description) ; les touches
+sont lues dans l'`InputMap` par `KeyNames.key_text` (`key_names.gd`), qui les traduit selon
+la disposition du clavier (`DisplayServer.keyboard_get_label_from_physical` : `&` sur
+AZERTY, `1` sur QWERTY). Changer un raccourci dans `project.godot` met l'aide à jour. Les
+commandes hors `InputMap` (souris, molette, Échap, clic) sont écrites en clair.

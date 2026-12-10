@@ -31,7 +31,9 @@ kerguelen/
 │   ├── scripts/fly_camera.gd    # caméra libre
 │   ├── scripts/hud.gd           # HUD (F3)
 │   ├── scripts/place_labels.gd  # noms de lieux (Label3D + icône par famille)
-│   ├── scripts/legend_bar.gd    # barre des familles (icône, œil, touche)
+│   ├── scripts/legend_bar.gd    # barre des familles (icône, œil)
+│   ├── scripts/help_panel.gd    # aide des commandes (F1)
+│   ├── scripts/key_names.gd     # nom lisible des touches d'une action (KeyNames)
 │   ├── assets/terrain/          # .glb exporté par export_gltf.py (non versionné)
 │   └── assets/icons/            # icônes des familles, make_icons.py (non versionné)
 ├── references/                  # images satellite pour comparer à l'œil (non versionnées)

@@ -21,22 +21,6 @@ func make_rect(tex: Texture2D, size: float) -> TextureRect:
 	return rect
 
 
-func key_text(action: String) -> String:
-	# touche telle qu'imprimée sur le clavier de l'utilisateur (& sur AZERTY, 1 sur QWERTY)
-	if not InputMap.has_action(action):
-		return ""
-	for event in InputMap.action_get_events(action):
-		if event is InputEventKey:
-			var key: Key = event.physical_keycode
-			if DisplayServer.get_name() != "headless":  # pas de disposition clavier sans affichage
-				key = DisplayServer.keyboard_get_label_from_physical(key)
-			# touche imprimable : son code est le caractère (Unicode) ; sinon son nom (F2…)
-			if key < KEY_SPECIAL:
-				return String.chr(key).to_lower()
-			return OS.get_keycode_string(key)
-	return ""
-
-
 func _ready() -> void:
 	assert(labels != null, "LegendBar : assigner Locations dans l'inspecteur")
 
@@ -51,11 +35,6 @@ func _ready() -> void:
 		var eye := make_rect(EYE_OPEN, EYE_SIZE)
 		col.add_child(eye)
 		eye_rects[family] = eye
-
-		var key := Label.new()
-		key.text = key_text("toggle_labels_" + family.to_lower())
-		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(key)
 
 		# état initial lu sur les nœuds (Locations est prêt avant LegendBar)
 		_on_family_visibility_changed(family, labels.family_nodes[family].visible)
