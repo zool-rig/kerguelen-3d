@@ -16,6 +16,7 @@ const ENTRIES := [
 	[["toggle_help"], "Afficher / cacher cette aide"],
 	[["toggle_labels_all"], "Afficher / cacher tous les noms"],
 	[["toggle_hud"], "HUD et barre des familles"],
+	[["toggle_places"], "Menu des lieux (recherche, filtres)"],
 	[["toggle_labels_peaks", "toggle_labels_land"], "Une famille de noms (voir la barre en haut à droite)"],
 ]
 const KEY_COLOR := Color(1.0, 0.85, 0.45)  # touches en jaune pâle, descriptions en blanc

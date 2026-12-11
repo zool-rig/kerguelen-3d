@@ -189,7 +189,7 @@ fixed_icon_size = Vector2i(16, 16)
 layout_mode = 2
 alignment = 1
 
-[node name="Marc" type="Button" parent="PlacesMenu/PanelContainer/VBoxContainer/HBoxContainer" unique_id=1306367081]
+[node name="Mark" type="Button" parent="PlacesMenu/PanelContainer/VBoxContainer/HBoxContainer" unique_id=1306367081]
 layout_mode = 2
 text = "Marquer"
 

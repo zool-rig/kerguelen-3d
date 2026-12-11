@@ -112,3 +112,15 @@ sont lues dans l'`InputMap` par `KeyNames.key_text` (`key_names.gd`), qui les tr
 la disposition du clavier (`DisplayServer.keyboard_get_label_from_physical` : `&` sur
 AZERTY, `1` sur QWERTY). Changer un raccourci dans `project.godot` met l'aide à jour. Les
 commandes hors `InputMap` (souris, molette, Échap, clic) sont écrites en clair.
+
+## Menu des lieux (`godot/scripts/places_menu.gd`)
+
+Tab ouvre au centre de l'écran la liste de tous les toponymes, triée par ordre naturel
+(`naturalnocasecmp_to`), avec l'icône de la famille. La recherche ignore la casse et les
+accents : `Utils.fold` (`utils.gd`) passe en minuscules et remplace les lettres accentuées
+(et l'apostrophe typographique) d'après une table, faute de normalisation Unicode en
+GDScript ; le nom replié est précalculé dans `PlaceLabels.places` (`folded_name`). Une
+rangée de boutons à bascule filtre par famille (un bit par famille dans `family_filter`).
+Tant que le menu est ouvert, la souris est libre et la caméra ignore clavier et souris
+(`FlyCamera.controls_enabled`), pour que la saisie ne la déplace pas. « Marquer » et
+« Y aller » sont à venir.

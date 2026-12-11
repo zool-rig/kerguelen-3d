@@ -34,6 +34,8 @@ kerguelen/
 │   ├── scripts/legend_bar.gd    # barre des familles (icône, œil)
 │   ├── scripts/help_panel.gd    # aide des commandes (F1)
 │   ├── scripts/key_names.gd     # nom lisible des touches d'une action (KeyNames)
+│   ├── scripts/places_menu.gd   # menu des lieux (Tab) : recherche, filtres par famille
+│   ├── scripts/utils.gd         # fold : minuscules sans accents pour la recherche
 │   ├── assets/terrain/          # .glb exporté par export_gltf.py (non versionné)
 │   └── assets/icons/            # icônes des familles, make_icons.py (non versionné)
 ├── references/                  # images satellite pour comparer à l'œil (non versionnées)

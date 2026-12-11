@@ -9,6 +9,8 @@ const Utils = preload("res://scripts/utils.gd")
 @onready var filters_row: HFlowContainer = $PanelContainer/VBoxContainer/Filters_HContainer
 @onready var item_list: ItemList = $PanelContainer/VBoxContainer/ItemList
 @onready var line_edit: LineEdit = $PanelContainer/VBoxContainer/LineEdit
+@onready var close_btn: Button = $PanelContainer/VBoxContainer/HBoxContainer/Close
+@onready var mark_btn: Button = $PanelContainer/VBoxContainer/HBoxContainer/Mark
 
 
 var sorted_places: Array[Dictionary] = []
@@ -16,6 +18,7 @@ var family_bits: Dictionary[String, int] = {}
 var family_icons: Dictionary[String, Texture2D] = {}
 var filter_text := ""
 var family_filter : int = 0
+var selected_index : int = -1
 
 
 func refresh_list() -> void:
@@ -58,19 +61,35 @@ func _ready() -> void:
 	refresh_list()
 	
 	line_edit.text_changed.connect(_on_text_changed)
+	item_list.item_clicked.connect(_on_list_item_clicked)
+	close_btn.pressed.connect(close)
+	mark_btn.pressed.connect(_on_mark_pressed)
+	
+	mark_btn.disabled = true
+
+
+func close() -> void:
+	visible = false
+	var camera: FlyCamera = get_viewport().get_camera_3d()
+	if camera:
+		camera.controls_enabled = not visible
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_places"):
 		visible = not visible
-		var camera: FlyCamera = get_viewport().get_camera_3d() as FlyCamera
+		var camera: FlyCamera = get_viewport().get_camera_3d()
 		if camera:
 			camera.controls_enabled = not visible
 		if visible:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			line_edit.grab_focus()
 		else:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			
+	if event.is_action_pressed("ui_cancel"):
+		close()
+
 
 func _on_text_changed(text: String) -> void:
 	filter_text = Utils.fold(text)
@@ -83,3 +102,18 @@ func _on_filter_button_toggled(state: bool, value: int) -> void:
 	else:
 		family_filter &= ~value
 	refresh_list()
+	
+	
+func _on_mark_pressed() -> void:
+	var selected_place_index: int = item_list.get_item_metadata(selected_index)
+	var selected_place := labels.places[selected_place_index]
+	print(selected_place)
+	
+
+func _on_list_item_clicked(index: int, at_position: Vector2, mouse_button_index: int) -> void:
+	var selected := item_list.is_selected(index)
+	mark_btn.disabled = not selected
+	if selected:
+		selected_index = index
+	else:
+		selected_index = -1
