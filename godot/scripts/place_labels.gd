@@ -2,6 +2,8 @@
 class_name PlaceLabels
 extends Node3D
 
+const Utils = preload("res://scripts/utils.gd")
+
 const FAMILY_OF_KIND := {
 	# Peaks (222)
 	"peak": "Peaks",             # 217
@@ -91,6 +93,7 @@ const D_MIN := 5000.0
 const D_MAX := 60000.0
 
 var family_nodes: Dictionary[String, Node3D] = {}
+var places: Array[Dictionary] = []
 
 signal family_visibility_changed(family: String, shown: bool)
 signal all_visibility_changed(shown: bool)
@@ -162,6 +165,16 @@ func _ready() -> void:
 		label.sorting_offset = 0.1  # dessiné devant l'icône si elles se chevauchent
 		apply_visibility(label, label_distance)
 		anchor.add_child(label)
+		
+		places.append({
+			"name": meta["kerguelen:name"],
+			"family": family,
+			"kind": kind,
+			"elevation": meta["kerguelen:elevation"],
+			"position": anchor.global_position,
+			"anchor": anchor,
+			"folded_name": Utils.fold(meta["kerguelen:name"])
+		})
 
 
 func _unhandled_input(event: InputEvent) -> void:

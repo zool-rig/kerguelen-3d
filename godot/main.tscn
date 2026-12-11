@@ -5,7 +5,8 @@
 [ext_resource type="Script" uid="uid://dha7lhsqf8hqy" path="res://scripts/hud.gd" id="3_h2yge"]
 [ext_resource type="Script" uid="uid://cpbcdkt251r80" path="res://scripts/place_labels.gd" id="4_1bvp3"]
 [ext_resource type="Script" uid="uid://dled80i60wua7" path="res://scripts/legend_bar.gd" id="5_272bh"]
-[ext_resource type="Script" path="res://scripts/help_panel.gd" id="6_help"]
+[ext_resource type="Script" uid="uid://qdwpu3trjech" path="res://scripts/help_panel.gd" id="6_help"]
+[ext_resource type="Script" uid="uid://gengbyt2td5y" path="res://scripts/places_menu.gd" id="7_272bh"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.32, 0.45, 0.62, 1)
@@ -47,6 +48,17 @@ corner_radius_top_left = 4
 corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_272bh"]
+bg_color = Color(0.16323276, 0.16323276, 0.1804573, 0.92)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+expand_margin_left = 4.0
+expand_margin_top = 4.0
+expand_margin_right = 4.0
+expand_margin_bottom = 4.0
 
 [node name="Main" type="Node3D" unique_id=273805048]
 
@@ -106,10 +118,10 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_1bvp3")
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Help" type="CanvasLayer" parent="."]
+[node name="Help" type="CanvasLayer" parent="." unique_id=784263485]
 script = ExtResource("6_help")
 
-[node name="MarginContainer" type="MarginContainer" parent="Help"]
+[node name="MarginContainer" type="MarginContainer" parent="Help" unique_id=1230282489]
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
@@ -119,20 +131,72 @@ grow_vertical = 0
 theme_override_constants/margin_left = 8
 theme_override_constants/margin_bottom = 8
 
-[node name="PanelContainer" type="PanelContainer" parent="Help/MarginContainer"]
+[node name="PanelContainer" type="PanelContainer" parent="Help/MarginContainer" unique_id=297735724]
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_1bvp3")
 
-[node name="VBoxContainer" type="VBoxContainer" parent="Help/MarginContainer/PanelContainer"]
+[node name="VBoxContainer" type="VBoxContainer" parent="Help/MarginContainer/PanelContainer" unique_id=1906799875]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Title" type="Label" parent="Help/MarginContainer/PanelContainer/VBoxContainer"]
+[node name="Title" type="Label" parent="Help/MarginContainer/PanelContainer/VBoxContainer" unique_id=310729256]
 layout_mode = 2
 text = "Commandes"
 
-[node name="Grid" type="GridContainer" parent="Help/MarginContainer/PanelContainer/VBoxContainer"]
+[node name="Grid" type="GridContainer" parent="Help/MarginContainer/PanelContainer/VBoxContainer" unique_id=522166547]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 16
 columns = 2
+
+[node name="PlacesMenu" type="CanvasLayer" parent="." unique_id=1005912445 node_paths=PackedStringArray("labels")]
+script = ExtResource("7_272bh")
+labels = NodePath("../Locations")
+
+[node name="PanelContainer" type="PanelContainer" parent="PlacesMenu" unique_id=1979270400]
+custom_minimum_size = Vector2(520, 520)
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = -260.0
+offset_right = 260.0
+offset_bottom = 260.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_272bh")
+
+[node name="VBoxContainer" type="VBoxContainer" parent="PlacesMenu/PanelContainer" unique_id=958057545]
+layout_mode = 2
+
+[node name="LineEdit" type="LineEdit" parent="PlacesMenu/PanelContainer/VBoxContainer" unique_id=1963161020]
+layout_mode = 2
+placeholder_text = "Rechercher un lieu..."
+
+[node name="Filters_HContainer" type="HFlowContainer" parent="PlacesMenu/PanelContainer/VBoxContainer" unique_id=2086067738]
+layout_mode = 2
+
+[node name="ItemList" type="ItemList" parent="PlacesMenu/PanelContainer/VBoxContainer" unique_id=2073378534]
+layout_mode = 2
+size_flags_vertical = 3
+max_text_lines = 30
+auto_width = true
+fixed_icon_size = Vector2i(16, 16)
+
+[node name="HBoxContainer" type="HBoxContainer" parent="PlacesMenu/PanelContainer/VBoxContainer" unique_id=732494719]
+layout_mode = 2
+alignment = 1
+
+[node name="Marc" type="Button" parent="PlacesMenu/PanelContainer/VBoxContainer/HBoxContainer" unique_id=1306367081]
+layout_mode = 2
+text = "Marquer"
+
+[node name="Go" type="Button" parent="PlacesMenu/PanelContainer/VBoxContainer/HBoxContainer" unique_id=2031615928]
+layout_mode = 2
+text = "Y aller"
+
+[node name="Close" type="Button" parent="PlacesMenu/PanelContainer/VBoxContainer/HBoxContainer" unique_id=702598858]
+layout_mode = 2
+text = "Fermer"

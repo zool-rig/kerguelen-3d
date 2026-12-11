@@ -1,3 +1,4 @@
+class_name FlyCamera
 extends Camera3D
 ## Caméra libre pour survoler l'île.
 ##
@@ -14,12 +15,17 @@ const MAX_SPEED_MULTIPLIER := 100.0
 const MIN_ALTITUDE := 2.0
 const MAX_ALTITUDE := 100000.0
 
+## Faux quand un menu est ouvert : la caméra ignore clavier et souris.
+var controls_enabled := true
+
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	speed_multiplier = 20.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not controls_enabled:
+		return
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		
@@ -45,6 +51,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if not controls_enabled:
+		return
 	var input := Input.get_vector("fly_left", "fly_right", "fly_forward", "fly_backward")
 	var vertical := Input.get_axis("fly_down", "fly_up")
 	var local_dir := Vector3(input.x, 0, input.y)
