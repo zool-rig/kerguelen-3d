@@ -23,8 +23,7 @@ var selected_index : int = -1
 
 func refresh_list() -> void:
 	item_list.clear()
-	for i in sorted_places.size():
-		var place := sorted_places[i]
+	for place in sorted_places:
 		if filter_text and filter_text not in place["folded_name"]:
 			continue
 			
@@ -32,7 +31,7 @@ func refresh_list() -> void:
 			continue
 			
 		var item_index := item_list.add_item(place["name"], family_icons[place["family"]])
-		item_list.set_item_metadata(item_index, i)
+		item_list.set_item_metadata(item_index, place)
 
 
 func _ready() -> void:
@@ -87,8 +86,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			line_edit.grab_focus()
 		else:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if event.is_action_pressed("ui_cancel"):
+	elif visible and event.is_action_pressed("ui_cancel"):
 		close()
+		get_viewport().set_input_as_handled()
 
 
 func _on_text_changed(text: String) -> void:
@@ -105,8 +105,7 @@ func _on_filter_button_toggled(state: bool, value: int) -> void:
 	
 	
 func _on_mark_pressed() -> void:
-	var selected_place_index: int = item_list.get_item_metadata(selected_index)
-	var selected_place := labels.places[selected_place_index]
+	var selected_place: Dictionary = item_list.get_item_metadata(selected_index)
 	print(selected_place)
 	
 
