@@ -15,6 +15,11 @@ config/description="Relief réel de l'archipel des Kerguelen (Copernicus GLO-30)
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 
+[display]
+
+window/size/mode=3
+window/stretch/scale=2.45
+
 [input]
 
 fly_forward={

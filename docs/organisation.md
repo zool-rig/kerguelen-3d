@@ -35,7 +35,9 @@ kerguelen/
 │   ├── scripts/help_panel.gd    # aide des commandes (F1)
 │   ├── scripts/key_names.gd     # nom lisible des touches d'une action (KeyNames)
 │   ├── scripts/places_menu.gd   # menu des lieux (Tab) : recherche, filtres par famille
+│   ├── scripts/marker.gd        # marqueur d'un lieu (PlaceMarker) : colonne + pointe animée
 │   ├── scripts/utils.gd         # fold : minuscules sans accents pour la recherche
+│   ├── shaders/                 # marker_beam, marker_pin (shaders du marqueur)
 │   ├── assets/terrain/          # .glb exporté par export_gltf.py (non versionné)
 │   └── assets/icons/            # icônes des familles, make_icons.py (non versionné)
 ├── references/                  # images satellite pour comparer à l'œil (non versionnées)

@@ -81,6 +81,20 @@ const FAMILY_ORDER := [
 	"Rivers",
 	"Land",
 ]
+# copié de la sortie de scripts/make_icons.py (couleurs des pastilles)
+const FAMILY_COLORS := {
+	"Peaks": Color("#8d5b34"),
+	"Relief": Color("#a3826a"),
+	"Glaciers": Color("#5fb8dc"),
+	"Islands": Color("#3e8e5e"),
+	"Coast": Color("#d29a32"),
+	"Sea": Color("#1f4e8c"),
+	"Lakes": Color("#3a8dde"),
+	"Rivers": Color("#2aa3b5"),
+	"Places": Color("#c0392b"),
+	"Land": Color("#76a83a"),
+	"Other": Color("#808080"),
+}
 const FADE_RATIO := 0.3
 const ANCHOR_HEIGHT := 30.0        # m : sort le point du maillage 120 m (lieux posés sur le MNT 30 m)
 const ICON_SIZE := 128.0           # px, côté des PNG de make_icons.py

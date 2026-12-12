@@ -5,6 +5,7 @@ const Utils = preload("res://scripts/utils.gd")
 
 
 @export var labels: PlaceLabels
+@export var marker: PlaceMarker
 
 @onready var filters_row: HFlowContainer = $PanelContainer/VBoxContainer/Filters_HContainer
 @onready var item_list: ItemList = $PanelContainer/VBoxContainer/ItemList
@@ -36,6 +37,7 @@ func refresh_list() -> void:
 
 func _ready() -> void:
 	assert(labels != null, "PlacesMenu : assigner Locations dans l'inspecteur")
+	assert(marker != null, "PlacesMenu : assigner Marker dans l'inspecteur")
 	
 	visible = false
 	
@@ -106,7 +108,8 @@ func _on_filter_button_toggled(state: bool, value: int) -> void:
 	
 func _on_mark_pressed() -> void:
 	var selected_place: Dictionary = item_list.get_item_metadata(selected_index)
-	print(selected_place)
+	marker.mark_at(selected_place["position"], labels.FAMILY_COLORS[selected_place["family"]])
+	close()
 	
 
 func _on_list_item_clicked(index: int, at_position: Vector2, mouse_button_index: int) -> void:

@@ -122,5 +122,20 @@ accents : `Utils.fold` (`utils.gd`) passe en minuscules et remplace les lettres 
 GDScript ; le nom replié est précalculé dans `PlaceLabels.places` (`folded_name`). Une
 rangée de boutons à bascule filtre par famille (un bit par famille dans `family_filter`).
 Tant que le menu est ouvert, la souris est libre et la caméra ignore clavier et souris
-(`FlyCamera.controls_enabled`), pour que la saisie ne la déplace pas. « Marquer » et
-« Y aller » sont à venir.
+(`FlyCamera.controls_enabled`), pour que la saisie ne la déplace pas. « Marquer » pose le
+marqueur sur le lieu choisi (voir ci-dessous) ; « Y aller » est à venir.
+
+## Marqueur (`godot/scripts/marker.gd`)
+
+`PlaceMarker.mark_at(position, couleur)` pose sur un lieu une colonne de lumière (`Beam`,
+shader `shaders/marker_beam.gdshader` : translucide, fondu vers le haut, anneaux qui
+montent) et une pointe (`Pin/PinMesh`, `shaders/marker_pin.gdshader` : éclairée, lueur qui
+pulse), à la couleur de la famille (`PlaceLabels.FAMILY_COLORS`, recopié de la sortie de
+`make_icons.py`). La pointe garde une taille constante à l'écran (échelle de `Pin` ∝
+distance, comme `fixed_size` des `Label3D`) ; la colonne s'élargit et s'allonge pour
+toujours dépasser la pointe. Les tailles sont en pixels logiques (`window/stretch/scale`).
+Animation par `Tween` : chute avec rebonds, puis flottement et rotation en boucle ;
+l'animation porte sur `PinMesh`, enfant de `Pin`, donc ses déplacements suivent l'échelle.
+Le marqueur disparaît (`unmark()`) quand la caméra arrive à moins de
+`VISIBILITY_RANGE_END` (distance horizontale), mais seulement après en être sortie une
+fois (`_armed`) : un lieu marqué sur place reste affiché.

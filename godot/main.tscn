@@ -7,6 +7,9 @@
 [ext_resource type="Script" uid="uid://dled80i60wua7" path="res://scripts/legend_bar.gd" id="5_272bh"]
 [ext_resource type="Script" uid="uid://qdwpu3trjech" path="res://scripts/help_panel.gd" id="6_help"]
 [ext_resource type="Script" uid="uid://gengbyt2td5y" path="res://scripts/places_menu.gd" id="7_272bh"]
+[ext_resource type="Script" uid="uid://p2tm6aecuaco" path="res://scripts/marker.gd" id="8_marker"]
+[ext_resource type="Shader" uid="uid://b3e4cs17u015l" path="res://shaders/marker_beam.gdshader" id="9_beam"]
+[ext_resource type="Shader" uid="uid://gpalg7c87rms" path="res://shaders/marker_pin.gdshader" id="10_pin"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.32, 0.45, 0.62, 1)
@@ -59,6 +62,44 @@ expand_margin_left = 4.0
 expand_margin_top = 4.0
 expand_margin_right = 4.0
 expand_margin_bottom = 4.0
+
+[sub_resource type="ShaderMaterial" id="marker_beam_mat"]
+render_priority = 0
+shader = ExtResource("9_beam")
+shader_parameter/height = 3000.0
+shader_parameter/intensity = 1.3
+shader_parameter/whiten = 0.5
+shader_parameter/rim_power = 2.0
+shader_parameter/band_spacing = 250.0
+shader_parameter/band_speed = 0.5
+shader_parameter/pulse_speed = 2.5
+
+[sub_resource type="CylinderMesh" id="marker_beam_mesh"]
+material = SubResource("marker_beam_mat")
+top_radius = 1.0
+bottom_radius = 1.0
+height = 3000.0
+radial_segments = 24
+rings = 1
+cap_top = false
+cap_bottom = false
+
+[sub_resource type="ShaderMaterial" id="marker_pin_mat"]
+render_priority = 0
+shader = ExtResource("10_pin")
+shader_parameter/glow = 0.4
+shader_parameter/rim_power = 3.0
+shader_parameter/rim_strength = 0.3
+shader_parameter/pulse_speed = 3.0
+
+[sub_resource type="CylinderMesh" id="marker_pin_mesh"]
+material = SubResource("marker_pin_mat")
+top_radius = 0.35
+bottom_radius = 0.0
+height = 1.0
+radial_segments = 4
+rings = 1
+cap_bottom = false
 
 [node name="Main" type="Node3D" unique_id=273805048]
 
@@ -149,9 +190,10 @@ layout_mode = 2
 theme_override_constants/h_separation = 16
 columns = 2
 
-[node name="PlacesMenu" type="CanvasLayer" parent="." unique_id=1005912445 node_paths=PackedStringArray("labels")]
+[node name="PlacesMenu" type="CanvasLayer" parent="." unique_id=1005912445 node_paths=PackedStringArray("labels", "marker")]
 script = ExtResource("7_272bh")
 labels = NodePath("../Locations")
+marker = NodePath("../Marker")
 
 [node name="PanelContainer" type="PanelContainer" parent="PlacesMenu" unique_id=1979270400]
 custom_minimum_size = Vector2(520, 520)
@@ -200,3 +242,17 @@ text = "Y aller"
 [node name="Close" type="Button" parent="PlacesMenu/PanelContainer/VBoxContainer/HBoxContainer" unique_id=702598858]
 layout_mode = 2
 text = "Fermer"
+
+[node name="Marker" type="Node3D" parent="." unique_id=681054389]
+script = ExtResource("8_marker")
+
+[node name="Beam" type="MeshInstance3D" parent="Marker" unique_id=184266054]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1500, 0)
+cast_shadow = 0
+mesh = SubResource("marker_beam_mesh")
+
+[node name="Pin" type="Node3D" parent="Marker" unique_id=184266055]
+
+[node name="PinMesh" type="MeshInstance3D" parent="Marker/Pin" unique_id=184266056]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+mesh = SubResource("marker_pin_mesh")
