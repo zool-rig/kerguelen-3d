@@ -12,6 +12,7 @@ const Utils = preload("res://scripts/utils.gd")
 @onready var line_edit: LineEdit = $PanelContainer/VBoxContainer/LineEdit
 @onready var close_btn: Button = $PanelContainer/VBoxContainer/HBoxContainer/Close
 @onready var mark_btn: Button = $PanelContainer/VBoxContainer/HBoxContainer/Mark
+@onready var go_btn: Button = $PanelContainer/VBoxContainer/HBoxContainer/Go
 
 
 var sorted_places: Array[Dictionary] = []
@@ -33,6 +34,18 @@ func refresh_list() -> void:
 			
 		var item_index := item_list.add_item(place["name"], family_icons[place["family"]])
 		item_list.set_item_metadata(item_index, place)
+	# la liste a changé : l'ancien index ne désigne plus le même lieu
+	_clear_selection()
+
+
+func _clear_selection() -> void:
+	selected_index = -1
+	mark_btn.disabled = true
+	go_btn.disabled = true
+
+
+func _selected_place() -> Dictionary:
+	return item_list.get_item_metadata(selected_index)
 
 
 func _ready() -> void:
@@ -65,13 +78,12 @@ func _ready() -> void:
 	item_list.item_clicked.connect(_on_list_item_clicked)
 	close_btn.pressed.connect(close)
 	mark_btn.pressed.connect(_on_mark_pressed)
-	
-	mark_btn.disabled = true
+	go_btn.pressed.connect(_on_go_pressed)
 
 
 func close() -> void:
 	visible = false
-	var camera: FlyCamera = get_viewport().get_camera_3d()
+	var camera := get_viewport().get_camera_3d() as FlyCamera
 	if camera:
 		camera.controls_enabled = not visible
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -80,7 +92,7 @@ func close() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_places"):
 		visible = not visible
-		var camera: FlyCamera = get_viewport().get_camera_3d()
+		var camera := get_viewport().get_camera_3d() as FlyCamera
 		if camera:
 			camera.controls_enabled = not visible
 		if visible:
@@ -107,14 +119,24 @@ func _on_filter_button_toggled(state: bool, value: int) -> void:
 	
 	
 func _on_mark_pressed() -> void:
-	var selected_place: Dictionary = item_list.get_item_metadata(selected_index)
-	marker.mark_at(selected_place["position"], labels.FAMILY_COLORS[selected_place["family"]])
+	var place := _selected_place()
+	marker.mark_at(place["position"], labels.FAMILY_COLORS[place["family"]])
 	close()
+
+
+func _on_go_pressed() -> void:
+	var place := _selected_place()
+	marker.mark_at(place["position"], labels.FAMILY_COLORS[place["family"]])
+	close()
+	var camera := get_viewport().get_camera_3d() as FlyCamera
+	if camera:
+		camera.fly_to(place["position"])
 	
 
 func _on_list_item_clicked(index: int, at_position: Vector2, mouse_button_index: int) -> void:
 	var selected := item_list.is_selected(index)
 	mark_btn.disabled = not selected
+	go_btn.disabled = not selected
 	if selected:
 		selected_index = index
 	else:

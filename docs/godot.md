@@ -123,7 +123,20 @@ GDScript ; le nom replié est précalculé dans `PlaceLabels.places` (`folded_na
 rangée de boutons à bascule filtre par famille (un bit par famille dans `family_filter`).
 Tant que le menu est ouvert, la souris est libre et la caméra ignore clavier et souris
 (`FlyCamera.controls_enabled`), pour que la saisie ne la déplace pas. « Marquer » pose le
-marqueur sur le lieu choisi (voir ci-dessous) ; « Y aller » est à venir.
+marqueur sur le lieu choisi (voir ci-dessous) ; « Y aller » le marque aussi et y fait voler
+la caméra (`FlyCamera.fly_to`). Changer la recherche ou les filtres annule la sélection.
+
+## Vol vers un lieu (`FlyCamera.fly_to`)
+
+La caméra s'arrête à `STOP_DISTANCE` (horizontale, supérieure au `VISIBILITY_RANGE_END` du
+marqueur pour qu'il reste visible) avant le lieu et `STOP_HEIGHT` au-dessus, dans l'axe
+d'arrivée (cap actuel si l'on est pile au-dessus), et finit en le regardant. Un `Tween`
+fait passer `t` de 0 à 1 et `_fly_step(t)` interpole : position linéaire plus une bosse
+`4 t (1 − t)` (proportionnelle à la distance, assez pour franchir `FLY_MIN_PEAK`), cap par
+`lerp_angle` (chemin le plus court) dans la première moitié, tangage en fin de vol. Durée
+proportionnelle à la distance, bornée (`FLY_*`). Pendant le vol, la souris ne tourne plus
+la caméra ; une touche de déplacement interrompt le vol (`stop_flight`). Le vol ne touche
+pas à `controls_enabled`, réservé aux menus.
 
 ## Marqueur (`godot/scripts/marker.gd`)
 
