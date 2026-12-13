@@ -12,8 +12,9 @@
 #     godot_marqueur   marqueur posé sur le mont Ross
 #     godot_mer        la mer près de l'île Longue : vagues, reflet, écume, écueils
 #     godot_nuages     la couche de nuages (cachée dans main.tscn) et ses ombres
-# Après chaque déplacement, on attend que la vitesse du HUD (moyenne glissante) retombe :
-# la caméra a été téléportée.
+# Après chaque téléport de la caméra, la mesure de vitesse du HUD (moyenne glissante)
+# est remise à zéro (reset_hud) : sinon elle affiche encore des dizaines de km/h après
+# plusieurs secondes.
 extends SceneTree
 
 const ROSS := Vector3(-445.0, 1850.0, 26867.0)   # Godot : (est, haut, −nord)
@@ -42,6 +43,16 @@ func place_camera(pos: Vector3, look_at_point: Vector3) -> void:
 	var cam: Camera3D = main.get_node("FlyCamera")
 	cam.global_position = pos
 	cam.look_at(look_at_point, Vector3.UP)
+	reset_hud()
+
+
+# Même remise à zéro que hud.gd quand on réaffiche le HUD (F3) : la vitesse repart de
+# la prochaine mesure, prise sur une caméra immobile.
+func reset_hud() -> void:
+	var hud: Node = main.get_node("HUD")
+	hud.cam_last_pos = main.get_node("FlyCamera").global_position
+	hud.elapsed = 0.0
+	hud.speed = -1.0
 
 
 func wait(seconds: float) -> void:
@@ -58,7 +69,7 @@ func _run() -> void:
 	# 2. le mont Ross de près, sans l'aide
 	main.get_node("Help").visible = false
 	place_camera(ROSS + Vector3(4000, 1500, 9000), ROSS + Vector3(0, -600, 0))
-	await wait(5.0)
+	await wait(3.0)   # FPS du HUD : moyenne sur 1 s, lente juste après le téléport
 	await shot("godot_vue")
 
 	# 3. la mer de près : vagues, reflet du soleil, écume autour des écueils
@@ -76,6 +87,7 @@ func _run() -> void:
 	await shot("godot_nuages")
 	clouds.visible = false
 	main.get_node("HUD").visible = true
+	reset_hud()
 	main.get_node("LegendBar").visible = true
 
 	# 5. menu des lieux, avec une recherche sans majuscule
@@ -99,7 +111,7 @@ func _run() -> void:
 	# 6. marqueur posé sur le mont Ross (bouton Marquer)
 	menu.get_node("PanelContainer/VBoxContainer/HBoxContainer/Mark").pressed.emit()
 	place_camera(ROSS + Vector3(-3500, 1200, 7500), ROSS + Vector3(0, 300, 0))
-	await wait(5.0)   # chute et rebonds de la pointe, vitesse du HUD
+	await wait(5.0)   # chute et rebonds de la pointe
 	await shot("godot_marqueur")
 
 	quit()
