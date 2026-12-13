@@ -922,6 +922,120 @@ def fig_rtin_gains():
     return fig
 
 
+# --- page 04-normal-map.md ------------------------------------------------
+
+RAW_RENDERS = ROOT / "output" / "doc_renders"
+
+
+def _compose(panels, title_size=10):
+    """Rendus Blender bruts côte à côte, un titre sous chacun."""
+    ims = [plt.imread(RAW_RENDERS / f"{name}.png") for name, _ in panels]
+    h, w = ims[0].shape[:2]
+    fig, axs = plt.subplots(1, len(panels), figsize=(4.4 * len(panels), 4.4 * h / w + 0.45),
+                            layout="constrained")
+    for ax, im, (_, label) in zip(axs, ims, panels):
+        ax.imshow(im[..., :3])
+        ax.set_title(label, fontsize=title_size)
+        bare(ax)
+    return fig
+
+
+@figure("normal-map", "nm_lod600")
+def fig_nm_lod600():
+    """Rendus : LOD 600 sans normal map, avec, et le LOD 30 pour référence."""
+    return _compose([("nm_lod600_sans", "maillage 600 m, sans normal map"),
+                     ("nm_lod600_avec", "maillage 600 m, avec normal map"),
+                     ("nm_lod30", "référence : maillage 30 m (8 M de sommets)")])
+
+
+@figure("normal-map", "nm_rtin")
+def fig_nm_rtin():
+    """Rendus : grille 30 m, RTIN sans normal map, RTIN avec sa normal map (--mesh)."""
+    return _compose([("nm_lod30", "grille 30 m"),
+                     ("nm_rtin_sans", "RTIN lod30_rtin20_c60, sans normal map"),
+                     ("nm_rtin_avec", "RTIN, avec sa normal map (--mesh)")])
+
+
+@figure("normal-map", "nm_principe", fmt="png")
+def fig_nm_principe():
+    """Schéma en coupe : normale du MNT fin, normale du maillage, différence stockée."""
+    x = np.linspace(0, 2400, 481)                   # pas de 5 m
+    fine = (300 + 0.12 * x + 45 * np.sin(x / 260) + 14 * np.sin(x / 47)
+            + 6 * np.sin(x / 19))
+    xv = np.arange(0, 2401, 600.0)                  # sommets du maillage grossier
+    hv = np.interp(xv, x, fine)
+    coarse = np.interp(x, xv, hv)
+    slope_v = np.gradient(hv, xv)                   # normale lissée par sommet
+    ang_mesh = np.interp(x, xv, np.arctan(slope_v))
+    ang_fine = np.arctan(np.gradient(fine, x))
+    diff = ang_fine - ang_mesh                      # ce que stocke la normal map
+
+    fig, (a, b) = plt.subplots(2, 1, figsize=(9, 5.4), layout="constrained",
+                               height_ratios=[3, 1], sharex=True)
+    a.fill_between(x, 200, fine, color="#ece6d8")
+    a.plot(x, fine, color=TEXT, lw=1.2, label="MNT 30 m (le vrai relief)")
+    a.plot(x, coarse, color=BLUE, lw=2, label="maillage 600 m")
+    a.plot(xv, hv, "o", color=BLUE, ms=7, mec="white")
+    a.legend(loc="upper left", frameon=False, fontsize=8.5)
+    a.set_ylim(200, 720)
+    a.set_xlim(-100, 2500)
+    fig.canvas.draw()                       # échelles d'affichage connues
+    sx, sy = np.abs(np.diag(a.transData.get_matrix())[:2])
+    for xs in np.arange(150, 2400, 300.0):
+        k = int(np.argmin(np.abs(x - xs)))
+        for ang, col, y0 in ((ang_fine[k], TEXT, fine[k]), (ang_mesh[k], BLUE, coarse[k])):
+            n = np.array([-np.tan(ang) * sy, sx])      # perpendiculaire à l'écran
+            n = n / np.linalg.norm(n) * 60             # 60 pixels
+            a.annotate("", (x[k] + n[0] / sx, y0 + n[1] / sy), (x[k], y0),
+                       arrowprops=dict(arrowstyle="-|>", color=col, lw=1.2,
+                                       mutation_scale=9))
+    a.text(0.99, 0.04, "flèches noires : normale du MNT fin\n"
+           "flèches bleues : normale du maillage (lissée, interpolée)",
+           transform=a.transAxes, ha="right", fontsize=8, color=TEXT)
+    a.set_ylabel("altitude (m)")
+    a.set_title("En coupe : le maillage grossier ne suit pas le détail", loc="left")
+
+    b.axhline(0, color="#bbbbbb", lw=0.8)
+    b.fill_between(x, 0, np.degrees(diff), where=diff >= 0, color=ORANGE, alpha=0.6, lw=0)
+    b.fill_between(x, 0, np.degrees(diff), where=diff < 0, color=BLUE, alpha=0.6, lw=0)
+    b.set_ylabel("écart (°)")
+    b.set_xlabel("distance (m)")
+    b.set_title("Ce que stocke la normal map : l'écart entre les deux normales, "
+                "dans le repère du maillage", loc="left", fontsize=9)
+    for ax in (a, b):
+        for s in ("top", "right"):
+            ax.spines[s].set_visible(False)
+    return fig
+
+
+def _read_normal_png(path, win):
+    """Fenêtre d'une normal map 16 bits (grille 30 m), en RGB 0–1."""
+    import warnings
+    warnings.simplefilter("ignore", rasterio.errors.NotGeoreferencedWarning)
+    with rasterio.open(path) as src:
+        a = src.read(window=Window(*win)).astype(np.float64) / 65535.0
+    return np.moveaxis(a, 0, -1)
+
+
+@figure("normal-map", "nm_cartes")
+def fig_nm_cartes():
+    """La normal map elle-même sur le mont Ross : LOD 600, LOD 120, RTIN."""
+    x, y = PLACES["Mont Ross"]
+    win = window_m(x, y, 9000, 30)
+    ext = km_extent(win, 30)
+    out = ROOT / "output"
+    fig, axs = plt.subplots(1, 3, figsize=(12, 4.3), layout="constrained")
+    for ax, (f, name) in zip(axs, (("kerguelen_normal_30_lod600.png", "pour le maillage 600 m"),
+                                   ("kerguelen_normal_30_lod120.png", "pour le maillage 120 m"),
+                                   ("kerguelen_normal_30_lod30_rtin20_c60.png",
+                                    "pour le RTIN lod30_rtin20_c60"))):
+        ax.imshow(_read_normal_png(out / f, win), extent=ext, interpolation="bilinear")
+        ax.set_title(name)
+        bare(ax)
+    scalebar(axs[0], 2, ext[0] + 0.3, ext[2] + 0.3, color=TEXT)
+    return fig
+
+
 # --- programme ------------------------------------------------------------
 
 def main(argv=None):

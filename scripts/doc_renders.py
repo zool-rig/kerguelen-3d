@@ -26,7 +26,11 @@ import build_scene  # noqa: E402
 IMG = ROOT / "docs" / "img"
 
 # nom : page, variant lod, centre (x, y) en m, côté du carré découpé (m),
-#       caméra (azimut depuis le nord, élévation en degrés, distance en m), fil de fer
+#       caméra (azimut depuis le nord, élévation en degrés, distance en m), fil de fer,
+#       normal map (défaut : celle du variant), raw (image brute dans output/doc_renders,
+#       assemblée ensuite par doc_figures.py)
+NM_VIEW = dict(center=(-1000, -28000), size=9000, camera=(200, 35, 13500), wire=False,
+               raw=True, page="normal-map")
 RENDERS = {
     "maillage_ross_lod120": dict(
         page="maillage", lod="120", center=(-1000, -29500), size=9000,
@@ -34,9 +38,25 @@ RENDERS = {
     "rtin_ross": dict(
         page="rtin", lod="30_rtin20_c60", center=(-1000, -29500), size=9000,
         camera=(195, 28, 15000), wire=True),
+    # normal map : même vue, avec ou sans
+    "nm_lod600_sans": dict(NM_VIEW, lod="600", normal=False),
+    "nm_lod600_avec": dict(NM_VIEW, lod="600"),
+    "nm_lod30": dict(NM_VIEW, lod="30"),
+    "nm_rtin_sans": dict(NM_VIEW, lod="30_rtin20_c60", normal=False),
+    "nm_rtin_avec": dict(NM_VIEW, lod="30_rtin20_c60"),
 }
+RAW = ROOT / "output" / "doc_renders"
 WIDTH, HEIGHT = 1400, 800
 SAMPLES = 48
+
+
+def drop_normal_map(obj):
+    """Débranche le nœud Normal Map du matériau importé."""
+    for mat in obj.data.materials:
+        tree = mat.node_tree
+        for link in list(tree.links):
+            if link.from_node.bl_idname == "ShaderNodeNormalMap":
+                tree.links.remove(link)
 
 
 def crop(obj, center, size):
@@ -108,6 +128,8 @@ def render(name, spec):
     build_scene.tune_material(terrain)
     build_scene.build_lighting(scene)
     crop(terrain, spec["center"], spec["size"])
+    if not spec.get("normal", True):
+        drop_normal_map(terrain)
 
     # altitude moyenne de la zone : visée de la caméra
     mw = terrain.matrix_world
@@ -117,7 +139,6 @@ def render(name, spec):
     up = np.asarray([(mw @ Vector(c)).z for c in co[:: max(1, len(co) // 5000)]])
     target = Vector((*spec["center"], float(np.median(up))))
 
-    res = float(spec["lod"].split("_")[0])
     if spec["wire"]:
         add_wire(terrain, thickness=6.0)
     add_sea(spec["center"], spec["size"])
@@ -130,9 +151,13 @@ def render(name, spec):
     scene.render.resolution_x = WIDTH
     scene.render.resolution_y = HEIGHT
     scene.render.resolution_percentage = 100
-    scene.render.image_settings.file_format = "JPEG"
-    scene.render.image_settings.quality = 85
-    out = IMG / spec["page"] / f"{name}.jpg"
+    if spec.get("raw"):
+        scene.render.image_settings.file_format = "PNG"
+        out = RAW / f"{name}.png"
+    else:
+        scene.render.image_settings.file_format = "JPEG"
+        scene.render.image_settings.quality = 85
+        out = IMG / spec["page"] / f"{name}.jpg"
     out.parent.mkdir(parents=True, exist_ok=True)
     scene.render.filepath = str(out)
     bpy.ops.render.render(write_still=True)
@@ -143,7 +168,9 @@ def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if "--list" in argv:
         for name, spec in RENDERS.items():
-            print(f"{name:28} docs/img/{spec['page']}/{name}.jpg  lod{spec['lod']}")
+            dest = f"output/doc_renders/{name}.png" if spec.get("raw") else \
+                f"docs/img/{spec['page']}/{name}.jpg"
+            print(f"{name:28} {dest}  lod{spec['lod']}")
         return
     names = argv or list(RENDERS)
     unknown = [n for n in names if n not in RENDERS]
