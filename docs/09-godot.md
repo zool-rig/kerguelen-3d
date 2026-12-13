@@ -36,10 +36,11 @@ sous le centimètre. Le `.glb` et le cache `godot/.godot/` ne sont pas versionn�
 
 ## La scène
 
-![La vue au lancement : l'île à 40 km d'altitude, avec le HUD, l'aide et la barre des familles](img/godot/godot_depart.jpg)
+![La vue au lancement : l'île à 40 km d'altitude, avec le HUD, l'aide, la barre des familles et la minimap](img/godot/godot_depart.jpg)
 
 *Au lancement : caméra à 40 km d'altitude au sud de l'île, aide des commandes en bas à
-gauche (F1 pour la masquer). À cette distance, aucun nom n'est encore affiché.*
+gauche (F1 pour la masquer), minimap en bas à droite (la flèche, hors de la carte, est
+bloquée au bord sud). À cette distance, aucun nom n'est encore affiché.*
 
 `godot/main.tscn` :
 
