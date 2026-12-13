@@ -144,7 +144,7 @@ if want godot; then
   step "texture de la minimap" "godot/assets/terrain/kerguelen_minimap.png" \
     "$DEM30 $D/land.tif $D/sea_dist.tif $D/osm_glaciers.tif $WATER scripts/minimap_texture.py" \
     "$PY" scripts/minimap_texture.py
-  step "icônes" "godot/assets/icons/Peaks.png godot/assets/icons/eye_open.png godot/assets/icons/player.png" "scripts/make_icons.py" \
+  step "icônes" "godot/assets/icons/Peaks.png godot/assets/icons/eye_open.png godot/assets/icons/player.png godot/assets/icons/map_marker.png" "scripts/make_icons.py" \
     "$PY" scripts/make_icons.py
 fi
 

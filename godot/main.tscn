@@ -17,6 +17,7 @@
 [ext_resource type="Shader" uid="uid://c3djaiaqwnlc8" path="res://shaders/cloud_shadows.gdshader" id="16_cloud_shadows"]
 [ext_resource type="Texture2D" uid="uid://dc6fkl7ppyeqd" path="res://assets/terrain/kerguelen_minimap.png" id="17_074og"]
 [ext_resource type="Script" uid="uid://cdorbnlrtc005" path="res://scripts/clouds.gd" id="17_clouds_script"]
+[ext_resource type="Texture2D" uid="uid://c15ha16f6yaih" path="res://assets/icons/map_marker.png" id="18_82xsv"]
 [ext_resource type="Texture2D" uid="uid://c5t63a3b7cp6u" path="res://assets/icons/player.png" id="18_cegan"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
@@ -362,20 +363,6 @@ text = "Y aller"
 layout_mode = 2
 text = "Fermer"
 
-[node name="Marker" type="Node3D" parent="." unique_id=681054389]
-script = ExtResource("8_marker")
-
-[node name="Beam" type="MeshInstance3D" parent="Marker" unique_id=184266054]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1500, 0)
-cast_shadow = 0
-mesh = SubResource("marker_beam_mesh")
-
-[node name="Pin" type="Node3D" parent="Marker" unique_id=184266055]
-
-[node name="PinMesh" type="MeshInstance3D" parent="Marker/Pin" unique_id=184266056]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
-mesh = SubResource("marker_pin_mesh")
-
 [node name="MiniMap" type="CanvasLayer" parent="." unique_id=1804784355 node_paths=PackedStringArray("camera")]
 script = ExtResource("16_074og")
 camera = NodePath("../FlyCamera")
@@ -404,6 +391,27 @@ layout_mode = 2
 texture = ExtResource("17_074og")
 expand_mode = 1
 
+[node name="Marker" type="Sprite2D" parent="MiniMap/MarginContainer/PanelContainer/TextureRect" unique_id=1647036081]
+visible = false
+scale = Vector2(0.12, 0.12)
+texture = ExtResource("18_82xsv")
+offset = Vector2(0, -59)
+
 [node name="Player" type="Sprite2D" parent="MiniMap/MarginContainer/PanelContainer/TextureRect" unique_id=221730281]
-scale = Vector2(0.18, 0.18)
+scale = Vector2(0.12, 0.12)
 texture = ExtResource("18_cegan")
+
+[node name="Marker" type="Node3D" parent="." unique_id=681054389 node_paths=PackedStringArray("minimap")]
+script = ExtResource("8_marker")
+minimap = NodePath("../MiniMap")
+
+[node name="Beam" type="MeshInstance3D" parent="Marker" unique_id=184266054]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1500, 0)
+cast_shadow = 0
+mesh = SubResource("marker_beam_mesh")
+
+[node name="Pin" type="Node3D" parent="Marker" unique_id=184266055]
+
+[node name="PinMesh" type="MeshInstance3D" parent="Marker/Pin" unique_id=184266056]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+mesh = SubResource("marker_pin_mesh")

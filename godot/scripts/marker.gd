@@ -26,6 +26,8 @@ const VISIBILITY_RANGE_END := 3000.0  # m, distance horizontale où l'on consid�
 @onready var pin_mesh: MeshInstance3D = $Pin/PinMesh
 @onready var beam: MeshInstance3D = $Beam
 
+@export var minimap: MiniMap
+
 var _tweens: Array[Tween] = []
 # armé une fois la caméra sortie de VISIBILITY_RANGE_END : un lieu marqué alors
 # qu'on est déjà dessus reste affiché tant qu'on ne s'en est pas éloigné
@@ -33,6 +35,8 @@ var _armed := false
 
 
 func _ready() -> void:
+	assert(minimap != null, "Marker : assigner Minimap dans l'inspecteur")
+	
 	unmark()
 
 
@@ -46,12 +50,14 @@ func mark_at(pos: Vector3, color: Color) -> void:
 	set_process(true)
 	_update()
 	_animate()
+	minimap.mark_at(pos, color)
 
 
 func unmark() -> void:
 	visible = false
 	set_process(false)
 	_kill_tweens()
+	minimap.unmark()
 
 
 func _process(_delta: float) -> void:
