@@ -1830,6 +1830,46 @@ def fig_usd_materiau():
 
 # --- programme ------------------------------------------------------------
 
+# --- page 08-blender.md ---------------------------------------------------
+# Captures de l'interface : blender --factory-startup --python scripts/doc_screens.py
+# (écrit output/doc_renders/screen_*.png) ; ici, recadrage et compression.
+
+def screenshot(name, box=None, width=None):
+    """Figure matplotlib qui contient la capture telle quelle (recadrée, réduite)."""
+    path = RAW_RENDERS / f"{name}.png"
+    if not path.exists():
+        sys.exit(f"{path} manque : blender --factory-startup --python scripts/doc_screens.py")
+    im = Image.open(path).convert("RGB")
+    if box:
+        im = im.crop(box)
+    if width and im.width > width:
+        im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
+    dpi = plt.rcParams["savefig.dpi"]
+    fig = plt.figure(figsize=(im.width / dpi, im.height / dpi))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.imshow(np.asarray(im), interpolation="none")
+    ax.axis("off")
+    return fig
+
+
+@figure("blender", "blender_noms")
+def fig_blender_noms():
+    """Viewport Blender : noms de lieux autour du mont Ross (Material Preview)."""
+    return screenshot("screen_noms", box=(0, 0, 1573, 800), width=1400)
+
+
+@figure("blender", "blender_interface")
+def fig_blender_interface():
+    """Fenêtre Blender entière : l'île, l'Outliner rangé par familles de noms."""
+    return screenshot("screen_interface", box=(0, 0, 1920, 1050), width=1500)
+
+
+@figure("blender", "blender_materiau")
+def fig_blender_materiau():
+    """Éditeur de shaders : le matériau Terrain tel que l'import USD le traduit."""
+    return screenshot("screen_materiau", box=(300, 175, 1260, 800))
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("names", nargs="*", help="figures à refaire (défaut : toutes)")
