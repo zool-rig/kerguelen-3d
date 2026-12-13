@@ -47,7 +47,9 @@ kerguelen/
 │   ├── build_all.sh             # construit tout (venv, téléchargements, chaîne complète)
 │   ├── check_env.sh             # vérifie GDAL, le venv, Blender, Godot, les données
 │   ├── download_data.sh         # télécharge les tuiles Copernicus
-│   ├── tif_to_usd.py            # conversion GeoTIFF métrique → maillage USD
+│   ├── tif_to_usd.py            # conversion GeoTIFF métrique → maillage USD (grille ou --rtin)
+│   ├── rtin.py                  # maillage adaptatif RTIN (erreurs, extraction)
+│   ├── rtin_preview.py          # aperçu 2D du RTIN sur un extrait du MNT (matplotlib)
 │   ├── build_lods.sh            # MNT, maillage et normal map par LOD, puis la racine
 │   ├── assemble_usd.py          # USD racine : variantSets, payloads, matériau, noms
 │   ├── export_gltf.py           # USD → glTF pour Godot (dans Blender)
@@ -65,6 +67,7 @@ kerguelen/
 │   ├── download_osm.sh          # extrait OSM via Overpass (requête : osm/kerguelen.overpassql)
 │   ├── import_osm.sh            # OSM → GeoPackage, toponymes, rasters glaciers / lacs
 │   └── compare_osm.py           # compare neige, lacs et sommets à OSM
+├── tests/                       # tests pytest (python -m pytest tests -q)
 ├── requirements.txt
 ├── CLAUDE.md                    # contexte du projet pour Claude Code
 └── README.md

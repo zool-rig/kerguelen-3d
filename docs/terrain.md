@@ -101,6 +101,7 @@ Options utiles :
 | `--exag`      | `1`         | exagération verticale                                         |
 | `--sea-level` | `1`         | altitude (m) du trait de côte ; les cellules sont découpées le long de cette ligne |
 | `--step`      | `1`         | ne garder qu'un pixel sur N, pour un aperçu rapide            |
+| `--rtin`      | —           | maillage adaptatif RTIN, erreur verticale visée en mètres (voir ci-dessous) |
 | `--name`      | `Kerguelen` | nom du prim racine                                            |
 | `--udim`      | `3 4`       | primvars `st_xF` = `st` × F pour les textures UDIM ; `--udim` seul : aucune |
 
@@ -115,6 +116,33 @@ Conventions du maillage : 1 unité = 1 m, axe vertical Y, X vers l'est,
 Le maillage porte des **normales lissées par sommet** (`normals`, interpolation
 `vertex`), calculées depuis le gradient du MNT comme dans `dem_to_normalmap.py`.
 Pas besoin de *Shade Smooth* dans Blender : ce sont les normales qu'attend la normal map.
+
+### Maillage adaptatif (RTIN)
+
+`--rtin SEUIL` remplace la grille (un quad par cellule) par un maillage RTIN
+(`scripts/rtin.py`, à la Martini de Mapbox) : des triangles rectangles isocèles,
+coupés en deux tant que l'erreur verticale au milieu de leur hypoténuse dépasse
+SEUIL mètres. Le MNT est complété jusqu'à 2^k + 1 de côté (2049 pour le 120 m), à
+l'est et au sud, par de la mer non valide. Les sommets restent des centres de
+pixels : points, UVs et normales sont calculés comme pour la grille, et la côte est
+découpée de la même façon, le long des arêtes des triangles.
+
+```bash
+python scripts/tif_to_usd.py data/processed/kerguelen_local_120.tif output/terrain_rtin20.usdc --rtin 20
+python scripts/rtin_preview.py     # aperçu 2D sur un extrait (mont Ross) → output/rtin_preview.png
+python -m pytest tests -q          # tests de rtin.py
+```
+
+Sur le MNT 120 m, `--rtin 20` donne 130 624 sommets (24 % de la grille) en 46 s et
+2,8 Go de mémoire (passe 1 en Python pur). Points à connaître :
+
+- le seuil n'est **pas une borne stricte** : l'erreur réelle atteint ~1,7 × SEUIL sur
+  le MNT (mesuré par `rtin_preview.py`) ;
+- à 120 m, le relief est accidenté : en dessous de ~10 m, on garde encore 40 à 80 %
+  des triangles ;
+- la **normal map** des LOD est calculée pour la grille : sur les grands triangles
+  du RTIN, les normales interpolées diffèrent, la normal map n'est donc qu'approchée ;
+- pas encore de variant `lod` RTIN dans `kerguelen.usda`.
 
 ## 4. Normal map
 

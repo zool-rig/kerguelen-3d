@@ -14,14 +14,23 @@ Conventions :
     - Sur le littoral, les cellules sont découpées le long de la ligne
       altitude == --sea-level (façon marching squares) : la côte suit le
       relief au lieu de faire des marches d'escalier.
+    - --rtin SEUIL : au lieu d'un quad par cellule, maillage adaptatif RTIN (rtin.py),
+      triangles gardés tant que l'erreur verticale dépasse SEUIL mètres. Le MNT est
+      complété jusqu'à 2^k + 1 de côté (à l'est et au sud, par de la mer non valide) ;
+      les sommets restent des centres de pixels, donc points, UVs et normales sont
+      calculés comme pour la grille. La côte est découpée de la même façon, le long
+      des arêtes des triangles.
 """
  
 import argparse
 import sys
+import time
  
 import numpy as np
 import rasterio
 from pxr import Gf, Sdf, Usd, UsdGeom, Vt
+
+import rtin
  
  
 def read_dem(path):
@@ -42,34 +51,78 @@ def read_dem(path):
     return heights, valid, transform
  
  
-def build_mesh(heights, valid, transform, sea_level, exag, step):
+def pad_for_rtin(heights, valid):
+    """Complète la grille à l'est et au sud jusqu'à n × n, n = 2^k + 1 (mer non valide)."""
+    rows, cols = heights.shape
+    n = (1 << (max(rows, cols) - 2).bit_length()) + 1
+    h = np.zeros((n, n), dtype=heights.dtype)
+    v = np.zeros((n, n), dtype=bool)
+    h[:rows, :cols] = heights
+    v[:rows, :cols] = valid
+    return h, v
+
+
+def rtin_faces(heights, valid, max_error):
+    """Triangles RTIN en anneaux d'indices de grille (k = j * n + i), et la grille complétée."""
+    grid_h, grid_valid = pad_for_rtin(heights, valid)
+    n = grid_h.shape[0]
+    t = time.perf_counter()
+    errors = rtin.compute_errors(np.where(grid_valid, grid_h, 0).astype(np.float32))
+    vertices, triangles = rtin.extract(errors, max_error)
+    print(f"RTIN : grille {n} x {n}, seuil {max_error:g} m, {len(triangles):_} triangles "
+          f"avant découpage de la côte ({time.perf_counter() - t:.0f} s)".replace("_", " "))
+    flat = vertices[:, 0] * n + vertices[:, 1]
+    return flat[triangles], grid_h, grid_valid
+
+
+def build_mesh(heights, valid, transform, sea_level, exag, step, rtin_error=None):
     """Construit points, faceVertexCounts, faceVertexIndices et UVs."""
     if step > 1:
         heights = heights[::step, ::step]
         valid = valid[::step, ::step]
  
-    rows, cols = heights.shape
-    n_grid = rows * cols
-    flat_h = heights.ravel()
-    land = valid & (heights > sea_level)
+    rows, cols = heights.shape  # emprise du raster : les UVs vont de 0 à 1 dessus
+
+    # Faces = anneaux d'indices de grille, k = j * gcols + i, dans le sens qui donne
+    # une normale vers +Y. Grille : un quad par cellule ; RTIN : des triangles, sur une
+    # grille complétée (gcols > cols), dont les sommets ajoutés sont en mer non valide.
+    if rtin_error is None:
+        grid_h, grid_valid = heights, valid
+    else:
+        rings, grid_h, grid_valid = rtin_faces(heights, valid, rtin_error)
+    gcols = grid_h.shape[1]
+    n_grid = grid_h.size
+    flat_h = grid_h.ravel()
+    land = grid_valid & (grid_h > sea_level)
     flat_land = land.ravel()
- 
-    # Une cellule = le carré entre les pixels (j, i), (j+1, i), (j+1, i+1), (j, i+1).
-    # L'ordre k -> k+cols -> k+cols+1 -> k+1 donne une normale vers +Y (vers le ciel).
-    all_valid = valid[:-1, :-1] & valid[1:, :-1] & valid[1:, 1:] & valid[:-1, 1:]
-    n_land = (land[:-1, :-1].astype(np.int8) + land[1:, :-1]
-              + land[1:, 1:] + land[:-1, 1:])
- 
-    # 1) Cellules entièrement à terre : un quad, comme avant (vectorisé).
-    cj, ci = np.nonzero(all_valid & (n_land == 4))
-    k = cj * cols + ci
-    full_quads = np.stack([k, k + cols, k + cols + 1, k + 1], axis=1)
- 
-    # 2) Cellules du littoral (1 à 3 coins à terre) : on découpe le carré le long
-    #    de la ligne altitude == sea_level, comme les marching squares. Sur chaque
-    #    arête terre/mer, on place un nouveau sommet à l'endroit interpolé où
-    #    l'altitude croise le niveau de la mer.
-    cj, ci = np.nonzero(all_valid & (n_land > 0) & (n_land < 4))
+
+    if rtin_error is None:
+        # Une cellule = le carré entre les pixels (j, i), (j+1, i), (j+1, i+1), (j, i+1).
+        # L'ordre k -> k+cols -> k+cols+1 -> k+1 donne une normale vers +Y (vers le ciel).
+        all_valid = valid[:-1, :-1] & valid[1:, :-1] & valid[1:, 1:] & valid[:-1, 1:]
+        n_land = (land[:-1, :-1].astype(np.int8) + land[1:, :-1]
+                  + land[1:, 1:] + land[:-1, 1:])
+
+        # 1) Cellules entièrement à terre : un quad (vectorisé).
+        cj, ci = np.nonzero(all_valid & (n_land == 4))
+        k = cj * cols + ci
+        full_faces = np.stack([k, k + cols, k + cols + 1, k + 1], axis=1)
+
+        # 2) Cellules du littoral (1 à 3 coins à terre), découpées plus bas.
+        cj, ci = np.nonzero(all_valid & (n_land > 0) & (n_land < 4))
+        k = cj * cols + ci
+        coast_rings = np.stack([k, k + cols, k + cols + 1, k + 1], axis=1)
+    else:
+        # Même tri pour les triangles : entièrement à terre, sur la côte, ou en mer.
+        all_valid = grid_valid.ravel()[rings].all(axis=1)
+        n_land = flat_land[rings].sum(axis=1)
+        full_faces = rings[all_valid & (n_land == 3)]
+        coast_rings = rings[all_valid & (n_land > 0) & (n_land < 3)]
+
+    # Faces du littoral : on découpe l'anneau le long de la ligne altitude == sea_level,
+    # comme les marching squares. Sur chaque arête terre/mer, on place un nouveau sommet
+    # à l'endroit interpolé où l'altitude croise le niveau de la mer. Le relief étant
+    # linéaire le long d'une arête, ça vaut aussi pour les longues arêtes du RTIN.
     edge_vertex = {}      # (coin a, coin b) -> indice du sommet de côte
     coast_ij = []         # coordonnées de grille (j, i) fractionnaires des sommets de côte
  
@@ -81,21 +134,19 @@ def build_mesh(heights, valid, transform, sea_level, exag, step):
             a0, b0 = key
             ha, hb = flat_h[a0], flat_h[b0]
             t = (sea_level - ha) / (hb - ha)
-            ja, ia = divmod(a0, cols)
-            jb, ib = divmod(b0, cols)
+            ja, ia = divmod(a0, gcols)
+            jb, ib = divmod(b0, gcols)
             idx = n_grid + len(coast_ij)
             coast_ij.append((ja + t * (jb - ja), ia + t * (ib - ia)))
             edge_vertex[key] = idx
         return idx
  
     coast_counts, coast_indices = [], []
-    for j, i in zip(cj.tolist(), ci.tolist()):
-        k = j * cols + i
-        ring = (k, k + cols, k + cols + 1, k + 1)
+    for ring in coast_rings.tolist():
         poly = []
-        # Découpage de Sutherland-Hodgman du carré par le demi-plan « terre ».
-        for n in range(4):
-            a, b = ring[n], ring[(n + 1) % 4]
+        # Découpage de Sutherland-Hodgman de l'anneau par le demi-plan « terre ».
+        for n in range(len(ring)):
+            a, b = ring[n], ring[(n + 1) % len(ring)]
             if flat_land[a]:
                 poly.append(a)
             if flat_land[a] != flat_land[b]:
@@ -103,15 +154,15 @@ def build_mesh(heights, valid, transform, sea_level, exag, step):
         coast_counts.append(len(poly))
         coast_indices.extend(poly)
  
-    if not len(full_quads) and not coast_counts:
+    if not len(full_faces) and not coast_counts:
         sys.exit("Aucune cellule à garder : vérifie --sea-level et le nodata du fichier.")
  
     face_counts = np.concatenate([
-        np.full(len(full_quads), 4, dtype=np.int32),
+        np.full(len(full_faces), full_faces.shape[1], dtype=np.int32),
         np.asarray(coast_counts, dtype=np.int32),
     ])
     raw_indices = np.concatenate([
-        full_quads.ravel(),
+        full_faces.ravel(),
         np.asarray(coast_indices, dtype=np.int64),
     ])
  
@@ -125,7 +176,7 @@ def build_mesh(heights, valid, transform, sea_level, exag, step):
     vj = np.empty(used.size)
     vi = np.empty(used.size)
     vh = np.empty(used.size)
-    vj[is_grid], vi[is_grid] = np.divmod(used[is_grid], cols)
+    vj[is_grid], vi[is_grid] = np.divmod(used[is_grid], gcols)
     vh[is_grid] = flat_h[used[is_grid]]
     coast_ids = used[~is_grid] - n_grid
     vj[~is_grid] = coast_ij[coast_ids, 0]
@@ -147,7 +198,7 @@ def build_mesh(heights, valid, transform, sea_level, exag, step):
     uvs[:, 0] = (vi + 0.5) / cols
     uvs[:, 1] = 1.0 - (vj + 0.5) / rows
  
-    normals = vertex_normals(heights, valid, vj, vi, px, -py, exag)
+    normals = vertex_normals(grid_h, grid_valid, vj, vi, px, -py, exag)
     return points, face_counts, face_indices, uvs, normals
 
 
@@ -228,6 +279,9 @@ def main():
                              "car la mer vaut 0 dans le MNT : à 0 pile, la côte se colle aux pixels de mer")
     parser.add_argument("--step", type=int, default=1,
                         help="ne garder qu'un pixel sur N, pour un aperçu rapide (défaut 1)")
+    parser.add_argument("--rtin", type=float, metavar="SEUIL",
+                        help="maillage adaptatif RTIN : erreur verticale visée en mètres "
+                             "(l'erreur réelle peut atteindre ~1,7 × SEUIL), au lieu de la grille")
     parser.add_argument("--name", default="Kerguelen", help="nom du prim racine")
     parser.add_argument("--udim", type=int, nargs="*", default=[3, 4], metavar="F",
                         help="facteurs UDIM : primvars st_xF = st × F (défaut 3 4 ; aucun : --udim)")
@@ -238,7 +292,7 @@ def main():
           f"pixel de {transform.a:g} m, altitude max {np.nanmax(np.where(valid, heights, np.nan)):.0f} m")
  
     points, counts, indices, uvs, normals = build_mesh(
-        heights, valid, transform, args.sea_level, args.exag, max(args.step, 1)
+        heights, valid, transform, args.sea_level, args.exag, max(args.step, 1), args.rtin
     )
     lo, hi = write_usd(args.output, points, counts, indices, uvs, normals, args.name, args.udim)
  
