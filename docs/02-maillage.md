@@ -2,32 +2,9 @@
 
 Toutes les commandes se lancent depuis la racine du dépôt.
 
-## 1. Mosaïque des tuiles
+## 1–2. Mosaïque et reprojection
 
-```bash
-mkdir -p data/processed
-cd data/processed && gdalbuildvrt kerguelen.vrt ../raw/copernicus/*.tif && cd ../..
-```
-
-Le VRT stocke des chemins relatifs à son propre emplacement : il doit rester
-dans `data/processed/`, sinon il faut le régénérer.
-
-## 2. Reprojection en mètres
-
-Projection transverse de Mercator locale centrée sur l'archipel
-(lat. -49,35°, long. 69,5°), pixel de 120 m :
-
-```bash
-gdalwarp -overwrite \
-  -t_srs "+proj=tmerc +lat_0=-49.35 +lon_0=69.5 +k=1 +x_0=0 +y_0=0 +datum=WGS84 +units=m" \
-  -tr 120 120 -te -90000 -85000 90000 110000 \
-  -r bilinear -dstnodata -9999 \
-  data/processed/kerguelen.vrt data/processed/kerguelen_local_120.tif
-```
-
-Sans `-overwrite`, gdalwarp écrit dans le fichier existant et garde son
-ancienne emprise. Toujours reprojeter depuis le `.vrt`, jamais depuis un `.tif`
-déjà reprojeté (sinon on rééchantillonne deux fois).
+Voir [01-mnt.md](01-mnt.md).
 
 ## 3. Maillages USD et LOD
 
