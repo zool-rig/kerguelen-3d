@@ -42,7 +42,7 @@ Pour chaque résolution N, `build_lods.sh` reprojette le MNT depuis le `.vrt`
 `output/terrain_lodN.usdc`) et sa normal map (étape 4). Pour chaque couple N:S de
 `RTIN` (défaut `30:20`), il construit aussi le maillage adaptatif
 `output/terrain_lodN_rtinS.usdc` (`tif_to_usd.py --rtin S`, voir plus bas), variant
-`lodN_rtinS`, sans normal map. Il écrit enfin la racine `output/kerguelen.usda`
+`lodN_rtinS`, et sa normal map (`dem_to_normalmap.py --mesh`, étape 4). Il écrit enfin la racine `output/kerguelen.usda`
 (`assemble_usd.py`) :
 
 ```
@@ -189,11 +189,11 @@ Points à connaître :
   le MNT (mesuré par `rtin_preview.py`) ;
 - à 120 m, le relief est accidenté : en dessous de ~10 m, on garde encore 40 à 80 %
   des triangles ;
-- la **normal map** des LOD est calculée pour la grille : sur les grands triangles
-  du RTIN, les normales interpolées diffèrent, la normal map n'est donc qu'approchée ;
+- la **normal map** d'un RTIN est calculée sur ses propres triangles
+  (`dem_to_normalmap.py --mesh`, étape 4) : celle d'une grille ne convient pas, les
+  normales interpolées diffèrent sur les grands triangles ;
 - variants `lodN_rtinS` dans `kerguelen.usda` (`build_lods.sh`, variable `RTIN`),
-  sans normal map pour la raison ci-dessus ; dans Blender : `build_scene.py -- --lod
-  30_rtin20`.
+  avec leur normal map ; dans Blender : `build_scene.py -- --lod 30_rtin20`.
 
 ## 4. Normal map
 
@@ -222,4 +222,19 @@ python scripts/dem_to_normalmap.py \
   `kerguelen_local_N.tif`), avec le même `--exag` (option du script, défaut 1).
   Au LOD 600, elle porte presque tout le relief.
 - Mer et nodata : normale plate (0,5 ; 0,5 ; 1).
+- Maillage quelconque (RTIN) : `--mesh terrain.usdc`. La normale du maillage n'est
+  plus la grille du MNT grossier interpolée en bilinéaire, mais celle des sommets du
+  maillage USD, interpolée en barycentrique sur ses triangles (rastérisation numba ;
+  polygones de côte en éventail), comme au rendu. Vérifié : sur le maillage grille du
+  LOD 120, `--mesh` redonne la normal map bilinéaire à 0,16° près (médiane ; écarts dus
+  à la découpe des quads en triangles). Sur `lod30_rtin20`, un rendu Storm
+  (`usdrecord`, 10 × 10 km autour du mont Ross, lumière rasante) s'écarte de la grille
+  30 m de 0,0148 sans normal map et de 0,0016 avec (luminance moyenne, échelle 0–1) :
+  le détail perdu sur les grands triangles revient.
+
+```bash
+python scripts/dem_to_normalmap.py \
+  data/processed/kerguelen_local_30.tif data/processed/kerguelen_local_30.tif \
+  output/kerguelen_normal_30_lod30_rtin20.png --mesh output/terrain_lod30_rtin20.usdc
+```
 - Dans Blender, charger l'image en *Non-Color*. Environ 25 s et 3 Go de RAM.

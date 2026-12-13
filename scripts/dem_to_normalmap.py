@@ -8,7 +8,14 @@ Usage :
         data/processed/kerguelen_local_120.tif \\
         output/kerguelen_normal_30_lod120.png
 
-Dépendances : rasterio, numpy (déjà installées pour tif_to_usd.py).
+    # Maillage quelconque (RTIN…) : normales interpolées sur ses propres triangles
+    python scripts/dem_to_normalmap.py \
+        data/processed/kerguelen_local_30.tif \
+        data/processed/kerguelen_local_30.tif \
+        output/kerguelen_normal_30_lod30_rtin20.png --mesh output/terrain_lod30_rtin20.usdc
+
+Dépendances : rasterio, numpy (déjà installées pour tif_to_usd.py) ; usd-core et numba
+pour --mesh.
 
 Hypothèses (voir CLAUDE.md) :
     - Les deux MNT ont la même projection et la même emprise (-te), seule la
@@ -16,6 +23,10 @@ Hypothèses (voir CLAUDE.md) :
       grossier, avec les UVs « centre de pixel » : u = (i + 0.5) / cols.
     - Repère tangent = celui que calculent Blender et Godot (MikkTSpace) pour ce
       maillage : T suit +u (est), B suit +v (nord), N = normale du maillage.
+    - Normale du maillage : sans --mesh, celle de la grille du MNT grossier, interpolée
+      en bilinéaire (maillage grille de tif_to_usd.py) ; avec --mesh, celle du maillage
+      USD donné, interpolée en barycentrique sur ses triangles comme au rendu (RTIN :
+      les grands triangles n'ont rien à voir avec la grille).
     - Convention OpenGL (vert = +v = nord), comme Blender et Godot.
     - --exag doit être celui du maillage, sinon l'éclairage ne correspond pas.
 """
@@ -81,6 +92,63 @@ def resample_bilinear(grid, out_rows, out_cols):
     return top * (1 - fr) + bot * fr
 
 
+def mesh_normals(path, rows, cols):
+    """Normale interpolée du maillage USD (tif_to_usd.py) au centre de chaque texel
+    d'une grille rows × cols sur l'emprise des UVs, dans le repère (est, nord, haut).
+    Texels hors du maillage (mer) : (0, 0, 1)."""
+    from numba import njit
+    from pxr import Usd, UsdGeom
+
+    stage = Usd.Stage.Open(path)
+    mesh = UsdGeom.Mesh(stage.GetDefaultPrim().GetChildren()[0])
+    normals = np.asarray(mesh.GetNormalsAttr().Get(), dtype=np.float32)
+    st = np.asarray(UsdGeom.PrimvarsAPI(mesh).GetPrimvar("st").Get(), dtype=np.float64)
+    counts = np.asarray(mesh.GetFaceVertexCountsAttr().Get(), dtype=np.int64)
+    indices = np.asarray(mesh.GetFaceVertexIndicesAttr().Get(), dtype=np.int64)
+    if len(normals) != len(st):
+        sys.exit(f"{path} : normales et UVs doivent être par sommet (tif_to_usd.py)")
+    # USD (X est, Y haut, Z sud) → (est, nord, haut)
+    n_enu = np.stack([normals[:, 0], -normals[:, 2], normals[:, 1]], axis=1)
+    # Position en texels : u = (x + 0.5) / cols, v = 1 - (y + 0.5) / rows.
+    px = np.stack([st[:, 0] * cols - 0.5, (1.0 - st[:, 1]) * rows - 0.5], axis=1)
+    out = np.zeros((rows, cols, 3), dtype=np.float32)
+    out[..., 2] = 1.0
+
+    @njit(cache=True)
+    def rasterize(px, n, counts, indices, out):
+        rows, cols = out.shape[0], out.shape[1]
+        start = 0
+        for f in range(counts.shape[0]):
+            c = counts[f]
+            for k in range(1, c - 1):         # polygone de côte : éventail depuis le 1er sommet
+                i0, i1, i2 = indices[start], indices[start + k], indices[start + k + 1]
+                x0, y0 = px[i0, 0], px[i0, 1]
+                x1, y1 = px[i1, 0], px[i1, 1]
+                x2, y2 = px[i2, 0], px[i2, 1]
+                det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+                if det == 0.0:
+                    continue
+                xa = max(int(np.ceil(min(x0, x1, x2) - 1e-9)), 0)
+                xb = min(int(np.floor(max(x0, x1, x2) + 1e-9)), cols - 1)
+                ya = max(int(np.ceil(min(y0, y1, y2) - 1e-9)), 0)
+                yb = min(int(np.floor(max(y0, y1, y2) + 1e-9)), rows - 1)
+                for y in range(ya, yb + 1):
+                    for x in range(xa, xb + 1):
+                        w1 = ((x - x0) * (y2 - y0) - (x2 - x0) * (y - y0)) / det
+                        w2 = ((x1 - x0) * (y - y0) - (x - x0) * (y1 - y0)) / det
+                        w0 = 1.0 - w1 - w2
+                        if w0 < -1e-9 or w1 < -1e-9 or w2 < -1e-9:
+                            continue
+                        for a in range(3):
+                            out[y, x, a] = w0 * n[i0, a] + w1 * n[i1, a] + w2 * n[i2, a]
+            start += c
+
+    rasterize(px, n_enu, counts, indices, out)
+    out /= np.linalg.norm(out, axis=-1, keepdims=True)
+    print(f"Maillage : {len(normals)} sommets, {len(counts)} faces (normales interpolées)")
+    return out
+
+
 def tangent_space(n_high, n_low):
     """Exprime n_high dans le repère (T, B, N) du maillage bas."""
     # T = +u = est, orthogonalisé contre N (Gram-Schmidt) ; B = N × T = nord.
@@ -103,6 +171,8 @@ def main():
     parser.add_argument("--exag", type=float, default=1.0, help="exagération verticale du maillage (défaut 1)")
     parser.add_argument("--sea-level", type=float, default=1.0, help="comme tif_to_usd.py (défaut 1)")
     parser.add_argument("--bits", type=int, choices=(8, 16), default=16, help="profondeur par canal (défaut 16)")
+    parser.add_argument("--mesh", help="maillage USD (tif_to_usd.py) dont on interpole les normales, "
+                                       "au lieu de la grille du MNT grossier (obligatoire pour un RTIN)")
     args = parser.parse_args()
 
     h_hi, land_hi, res_hi, bounds_hi, crs_hi = read_dem(args.high, args.sea_level)
@@ -115,8 +185,11 @@ def main():
 
     n_high = world_normals(h_hi, res_hi, args.exag)
     del h_hi
-    n_low = resample_bilinear(world_normals(h_lo, res_lo, args.exag), rows, cols)
-    n_low /= np.linalg.norm(n_low, axis=-1, keepdims=True)
+    if args.mesh:
+        n_low = mesh_normals(args.mesh, rows, cols)
+    else:
+        n_low = resample_bilinear(world_normals(h_lo, res_lo, args.exag), rows, cols)
+        n_low /= np.linalg.norm(n_low, axis=-1, keepdims=True)
 
     n_ts = tangent_space(n_high, n_low)
     del n_high, n_low

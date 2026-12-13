@@ -14,8 +14,7 @@
         UdimSt                   UsdPrimvarReader_float2, primvar st_x3 / st_x4 (variants UDIM)
         Albedo                   UsdUVTexture sRGB → diffuseColor
         Water                    UsdUVTexture raw, r → roughness (scale / bias : 0,9 → 0,05)
-        Normal                   UsdUVTexture raw → normal (variant lod, absente au LOD 30
-                                 et pour les RTIN)
+        Normal                   UsdUVTexture raw → normal (variant lod, absente au LOD 30)
       Names                      toponymes : référence vers kerguelen_names.usda (names_to_usd.py),
                                  si le fichier existe
 
@@ -27,13 +26,13 @@ Pourquoi un variantSet et des payloads :
 Chaque terrain_lodN.usdc vient de tif_to_usd.py (/Kerguelen/terrain) : le payload vise
 ce prim directement, pour que le maillage arrive en /Kerguelen/Terrain sans Xform
 intermédiaire. Les maillages adaptatifs terrain_lodN_rtinS.usdc (tif_to_usd.py
---rtin S sur le MNT N m, voir build_lods.sh) donnent les variants lodN_rtinS, sans
-normal map : celle des grilles est calculée pour leurs normales interpolées, qui
-diffèrent sur les grands triangles du RTIN.
+--rtin S sur le MNT N m, voir build_lods.sh) donnent les variants lodN_rtinS ; leur
+normal map (kerguelen_normal_30_lodN_rtinS.png) est calculée par dem_to_normalmap.py
+--mesh sur leurs propres triangles.
 
 Le matériau est commun ; chaque variant n'ajoute que ce qui dépend de lui :
     - lod : la normal map, propre au maillage (elle encode l'écart entre le relief 30 m
-      et la normale du maillage) ; au LOD 30 et pour les RTIN, pas de nœud Normal ;
+      et la normale du maillage) ; au LOD 30, pas de nœud Normal ;
     - textures : les fichiers albedo / eau et, en UDIM, le jeu d'UV. st va de 0 à 1 ;
       tif_to_usd.py écrit aussi st_x3 et st_x4 (st × f), où chaque carré unité tombe sur
       sa tuile (<UDIM> dans le chemin, voir hires_textures.py). UdimSt les lit.

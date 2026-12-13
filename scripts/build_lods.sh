@@ -9,7 +9,9 @@
 #                                            (pas pour le LOD 30 : elle serait plate)
 # Puis, pour chaque maillage adaptatif N:S de RTIN (défaut « 30:20 ») :
 #   output/terrain_lodN_rtinS.usdc           RTIN du MNT N m au seuil S m (tif_to_usd.py
-#                                            --rtin), variant lodN_rtinS, sans normal map
+#                                            --rtin), variant lodN_rtinS
+#   output/kerguelen_normal_30_lodN_rtinS.png  sa normal map (dem_to_normalmap.py --mesh :
+#                                            normales interpolées sur les triangles du RTIN)
 # puis output/kerguelen.usda, la racine.
 #
 # Les fichiers existants sont gardés ; -f les recalcule tous. La racine n'est réécrite
@@ -77,6 +79,12 @@ for NS in "${RTINS[@]}"; do
   if todo "$USD"; then
     echo "== maillage RTIN $N m, seuil $S m"
     "$PY" scripts/tif_to_usd.py "data/processed/kerguelen_local_$N.tif" "$USD" --rtin "$S"
+  fi
+  NORMAL=output/kerguelen_normal_30_lod${N}_rtin$S.png
+  if todo "$NORMAL"; then
+    echo "== normal map 30 m pour le maillage RTIN $N m, seuil $S m"
+    "$PY" -W ignore scripts/dem_to_normalmap.py "$DEM30" "data/processed/kerguelen_local_$N.tif" \
+      "$NORMAL" --mesh "$USD"
   fi
 done
 
