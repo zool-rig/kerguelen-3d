@@ -31,6 +31,9 @@ RENDERS = {
     "maillage_ross_lod120": dict(
         page="maillage", lod="120", center=(-1000, -29500), size=9000,
         camera=(195, 28, 15000), wire=True),
+    "rtin_ross": dict(
+        page="rtin", lod="30_rtin20_c60", center=(-1000, -29500), size=9000,
+        camera=(195, 28, 15000), wire=True),
 }
 WIDTH, HEIGHT = 1400, 800
 SAMPLES = 48
@@ -116,7 +119,7 @@ def render(name, spec):
 
     res = float(spec["lod"].split("_")[0])
     if spec["wire"]:
-        add_wire(terrain, thickness=max(2.0, res * 0.05))
+        add_wire(terrain, thickness=6.0)
     add_sea(spec["center"], spec["size"])
     az, el, dist = spec["camera"]
     add_camera(scene, target, az, el, dist)

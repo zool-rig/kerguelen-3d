@@ -20,6 +20,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.ticker  # noqa: E402,F401
 import numpy as np  # noqa: E402
 import rasterio  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
@@ -28,6 +29,7 @@ from rasterio.warp import transform as warp_transform  # noqa: E402
 from rasterio.windows import Window  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))   # rtin, tif_to_usd
 PROC = ROOT / "data" / "processed"
 IMG = ROOT / "docs" / "img"
 
@@ -148,7 +150,8 @@ def bare(ax):
 def save(fig, path, fmt):
     path.parent.mkdir(parents=True, exist_ok=True)
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", facecolor="white")
+    fig.savefig(buf, format="png", facecolor="white", bbox_inches="tight",
+                pad_inches=0.08)
     plt.close(fig)
     buf.seek(0)
     im = Image.open(buf).convert("RGB")
@@ -520,6 +523,402 @@ def fig_maillage_lods():
         ax.set_title(f"LOD {res} m")
         bare(ax)
     scalebar(axs[3], 1, ext[1] - 1.15, ext[2] + 0.12)
+    return fig
+
+
+# --- page 03-rtin.md ------------------------------------------------------
+
+RED = "#c0392b"
+
+
+def _tri_xy(tri):
+    """Sommets d'un rtin.Triangle en coordonnées de dessin (x = i, y = −j)."""
+    return [(v.i, -v.j) for v in tri]
+
+
+def _draw_tris(ax, tris, labels=None, fc="none", ec=BLUE, lw=1.2, fs=7):
+    from matplotlib.patches import Polygon
+    for k, t in enumerate(tris):
+        ax.add_patch(Polygon(_tri_xy(t), closed=True, fc=fc, ec=ec, lw=lw))
+        if labels is not None:
+            cx = sum(v.i for v in t) / 3
+            cy = -sum(v.j for v in t) / 3
+            ax.text(cx, cy, labels[k], ha="center", va="center", fontsize=fs,
+                    color=TEXT)
+
+
+@figure("rtin", "rtin_decoupe", fmt="png")
+def fig_rtin_decoupe():
+    """Schéma : un triangle coupé au milieu de l'hypoténuse, puis les 5 niveaux d'une grille 5 × 5."""
+    import rtin
+    from matplotlib.patches import Polygon
+    fig = plt.figure(figsize=(11, 4.6), layout="constrained")
+    gs = fig.add_gridspec(2, 5, height_ratios=[1.25, 1])
+
+    # en haut : un triangle et ses deux enfants
+    ax = fig.add_subplot(gs[0, :])
+    A, B, C = np.array([0, 0]), np.array([4, 4]), np.array([4, 0])
+    M = (A + B) / 2
+    ax.add_patch(Polygon([A, B, C], fc="#e8f0fb", ec=BLUE, lw=1.6))
+    ax.plot(*zip(A, B), color=ORANGE, lw=2.5)
+    for p, name, off in ((A, "a", (-0.25, -0.1)), (B, "b", (0.12, 0.08)),
+                         (C, "c", (0.12, -0.25)), (M, "m", (-0.35, 0.12))):
+        ax.plot(*p, "o", color=RED if name == "m" else BLUE, ms=6, mec="white")
+        ax.text(p[0] + off[0], p[1] + off[1], name, fontsize=11, color=TEXT,
+                style="italic")
+    ax.add_patch(plt.Rectangle((3.65, 0), 0.35, 0.35, fill=False, ec=TEXT, lw=0.8))
+    ax.text(1.7, 2.3, "hypoténuse ab", rotation=45, color=ORANGE, fontsize=9,
+            ha="center", va="bottom")
+    ax.text(4.25, 1.4, "c : angle droit", fontsize=9, color=TEXT)
+    ax.annotate("", (7.2, 2), (5.8, 2), arrowprops=dict(arrowstyle="->", lw=1.5,
+                                                         color=TEXT))
+    ax.text(6.5, 2.25, "coupe en m", ha="center", fontsize=9, color=TEXT)
+    off = np.array([8, 0])
+    ax.add_patch(Polygon([C + off, A + off, M + off], fc="#e8f0fb", ec=BLUE, lw=1.6))
+    ax.add_patch(Polygon([B + off, C + off, M + off], fc="#fdebd9", ec=BLUE, lw=1.6))
+    for p, name, o in ((A, "a", (-0.25, -0.1)), (B, "b", (0.12, 0.08)),
+                       (C, "c", (0.12, -0.25)), (M, "m", (-0.4, 0.1))):
+        ax.text(*(p + off + o), name, fontsize=11, color=TEXT, style="italic")
+    ax.text(*(np.array([2.9, 0.9]) + off), "(c, a, m)", fontsize=9, color=TEXT,
+            ha="center")
+    ax.text(*(np.array([3.4, 2.4]) + off), "(b, c, m)", fontsize=9, color=TEXT,
+            ha="center")
+    ax.text(13.2, 2.6, "Les deux enfants sont encore des triangles\n"
+            "rectangles isocèles, deux fois plus petits ;\n"
+            "m devient leur angle droit.\n\n"
+            "On s'arrête quand le milieu de l'hypoténuse\n"
+            "ne tombe plus sur un pixel.", fontsize=9, color=TEXT, va="top")
+    ax.set_xlim(-0.6, 19)
+    ax.set_ylim(-0.6, 4.5)
+    ax.set_aspect(1)
+    bare(ax)
+
+    # en bas : tous les niveaux d'une grille 5 × 5, numéros du tas binaire
+    n = 5
+    for level in range(5):
+        ax = fig.add_subplot(gs[1, level])
+        ids = range(2 ** (level + 1), 2 ** (level + 2))
+        tris = [rtin.decode(t, n) for t in ids]
+        _draw_tris(ax, tris, labels=[str(t) for t in ids],
+                   fs=8 if level < 3 else 6)
+        jj, ii = np.mgrid[0:n, 0:n]
+        ax.plot(ii.ravel(), -jj.ravel(), "o", color="#9aa7b4", ms=2.5)
+        ax.set_title(f"niveau {level} : {len(tris)} triangles", fontsize=9)
+        ax.set_xlim(-0.2, n - 0.8)
+        ax.set_ylim(-(n - 0.8), 0.2)
+        ax.set_aspect(1)
+        bare(ax)
+    return fig
+
+
+@figure("rtin", "rtin_erreur", fmt="png")
+def fig_rtin_erreur():
+    """Schéma : erreur au milieu de l'hypoténuse (profil le long de ab)."""
+    t = np.linspace(0, 1, 200)
+    terrain = 40 + 30 * t + 38 * np.sin(np.pi * t) ** 3 + 6 * np.sin(9 * t)
+    ha, hb = terrain[0], terrain[-1]
+    hm = np.interp(0.5, t, terrain)
+    fig, ax = plt.subplots(figsize=(7.5, 3.2), layout="constrained")
+    ax.fill_between(t, 0, terrain, color="#ece6d8")
+    ax.plot(t, terrain, color=TEXT, lw=1.4, label="relief du MNT")
+    ax.plot([0, 1], [ha, hb], color=BLUE, lw=2, label="arête ab du triangle")
+    ax.plot([0, 1], [ha, hb], "o", color=BLUE, ms=7, mec="white")
+    ax.plot(0.5, hm, "o", color=RED, ms=7, mec="white")
+    ax.plot(0.5, (ha + hb) / 2, "o", color=BLUE, ms=5, mfc="white")
+    ax.annotate("", (0.5, hm), (0.5, (ha + hb) / 2),
+                arrowprops=dict(arrowstyle="<->", color=RED, lw=1.3))
+    ax.text(0.48, ((ha + hb) / 2 + hm) / 2,
+            "erreur(m) = | h(m) − (h(a) + h(b)) / 2 |", color=RED, fontsize=9,
+            va="center", ha="right")
+    for x, s in ((0, "a"), (1, "b"), (0.5, "m")):
+        ax.text(x, -6, s, ha="center", va="top", fontsize=11, style="italic",
+                color=TEXT)
+    ax.set_ylim(-14, 125)
+    ax.set_xlim(-0.05, 1.05)
+    ax.legend(loc="upper left", frameon=False, fontsize=8)
+    bare(ax)
+    return fig
+
+
+@figure("rtin", "rtin_fissure", fmt="png")
+def fig_rtin_fissure():
+    """Schéma : deux triangles qui partagent une hypoténuse ; fissure si un seul est coupé."""
+    from matplotlib.patches import Polygon
+    A, B = np.array([0, 0]), np.array([4, 4])
+    C1, C2 = np.array([4, 0]), np.array([0, 4])
+    M = (A + B) / 2
+    fig, axs = plt.subplots(1, 2, figsize=(10, 4.2), layout="constrained")
+    for ax, both in zip(axs, (False, True)):
+        ax.add_patch(Polygon([A, B, C1], fc="#e8f0fb", ec=BLUE, lw=1.5))
+        ax.add_patch(Polygon([A, B, C2], fc="#fdebd9" if both else "#f6f6f6",
+                             ec=BLUE, lw=1.5))
+        ax.plot(*zip(C1, M), color=BLUE, lw=1.5)
+        if both:
+            ax.plot(*zip(C2, M), color=BLUE, lw=1.5)
+        if not both:
+            ax.add_patch(Polygon([A, M + np.array([-0.18, 0.18]), B], fc=RED,
+                                 alpha=0.5, ec="none"))
+        ax.plot(*M, "o", color=RED, ms=8, mec="white")
+        ax.text(M[0] + 0.15, M[1] - 0.35, "m", fontsize=11, style="italic",
+                color=RED)
+        ax.text(3.0, 1.0, "T1", fontsize=10, color=TEXT, ha="center")
+        ax.text(1.0, 3.0, "T2", fontsize=10, color=TEXT, ha="center")
+        ax.set_xlim(-0.5, 4.5)
+        ax.set_ylim(-0.5, 4.5)
+        ax.set_aspect(1)
+        bare(ax)
+    axs[0].set_title("erreur propre à chaque triangle :\nT1 est coupé, T2 ne l'est pas")
+    axs[0].text(2.0, -0.4, "T1 passe par h(m), T2 par la moyenne de a et b :\n"
+                "une fente s'ouvre le long de ab (jonction en T)",
+                ha="center", va="top", fontsize=8.5, color=RED)
+    axs[1].set_title("erreur rangée au sommet m, partagée :\nles deux triangles sont coupés")
+    axs[1].text(2.0, -0.4, "même sommet m des deux côtés : pas de fissure",
+                ha="center", va="top", fontsize=8.5, color=TEXT)
+    return fig
+
+
+def _local_errors(h):
+    """Erreur au milieu de chaque hypoténuse, sans remontée des enfants."""
+    import rtin
+    n = h.shape[0]
+    k = rtin.check_size(n)
+    err = np.zeros_like(h, dtype=np.float32)
+    for tid in range(2, 2 ** (2 * k + 1)):
+        t = rtin.decode(tid, n)
+        if rtin.is_minimal(t):
+            continue
+        m = rtin.midpoint(t.a, t.b)
+        e = abs(h[m.j, m.i] - (h[t.a.j, t.a.i] + h[t.b.j, t.b.i]) / 2)
+        err[m.j, m.i] = max(err[m.j, m.i], e)
+    return err
+
+
+@figure("rtin", "rtin_passes", fmt="png")
+def fig_rtin_passes():
+    """Pic étroit sur un plateau : erreurs locales contre erreurs remontées (passe 1)."""
+    import rtin
+    from matplotlib.collections import PolyCollection
+    n = 33
+    jj, ii = np.mgrid[0:n, 0:n].astype(float)
+    pj, pi = 11, 21
+    h = (0.15 * ii + 60 * np.exp(-((ii - pi) ** 2 + (jj - pj) ** 2) / 2.5)).astype(np.float32)
+    local = _local_errors(h)
+    full = rtin.compute_errors(h)
+    thr = 5.0
+    fig, axs = plt.subplots(2, 2, figsize=(9, 8.6), layout="constrained")
+    for col, (err, name) in enumerate(((local, "erreur locale seulement"),
+                                       (full, "après la passe 1 (max avec les enfants)"))):
+        ax = axs[0, col]
+        ax.imshow(hillshade(h, 1, z=0.25), cmap="gray", vmin=-0.6, vmax=1.3,
+                  extent=[-0.5, n - 0.5, -(n - 0.5), 0.5], interpolation="bicubic")
+        nz = err > 0.05
+        sc = ax.scatter(ii[nz], -jj[nz], c=err[nz], s=10 + 2.2 * np.sqrt(err[nz]) * 8,
+                        cmap="Oranges", vmin=0, vmax=60, ec=TEXT, lw=0.3)
+        ax.set_title(name)
+        verts, tris = rtin.extract(err, thr)
+        polys = [[(verts[v][1], -verts[v][0]) for v in t] for t in tris]
+        ax2 = axs[1, col]
+        ax2.imshow(hillshade(h, 1, z=0.25), cmap="gray", vmin=-0.6, vmax=1.3,
+                   extent=[-0.5, n - 0.5, -(n - 0.5), 0.5], interpolation="bicubic")
+        ax2.add_collection(PolyCollection(polys, fc="none", ec=BLUE, lw=0.8))
+        ax2.set_title(f"passe 2, seuil {thr:g} m : {len(tris)} triangles")
+        for a in (ax, ax2):
+            a.plot(pi, -pj, "+", color=RED, ms=10, mew=1.5)
+            a.set_xlim(-0.5, n - 0.5)
+            a.set_ylim(-(n - 0.5), 0.5)
+            bare(a)
+    axs[1, 0].text(16, -31.5, "les grands triangles ne voient pas le pic :\n"
+                   "leur milieu tombe sur le plateau",
+                   ha="center", va="bottom", fontsize=8.5, color=RED,
+                   bbox=dict(fc="white", ec="none", alpha=0.85))
+    cb = fig.colorbar(sc, ax=axs[0, :], shrink=0.6, location="right")
+    cb.set_label("erreur rangée au sommet (m)")
+    cb.outline.set_visible(False)
+    return fig
+
+
+def _rtin_window(x, y, size, res=30):
+    """Extrait size × size (2^k + 1) du MNT, nodata → 0."""
+    win = window_m(x, y, size * res, res)
+    win = (win[0], win[1], size, size)
+    h = read_dem(PROC / f"kerguelen_local_{res}.tif", window=win)
+    return np.nan_to_num(h, nan=0.0).astype(np.float32), win
+
+
+def _mesh_land(h, verts, tris):
+    """Altitude interpolée sur les triangles, à chaque pixel."""
+    import matplotlib.tri as mtri
+    tri = mtri.Triangulation(verts[:, 1].astype(float), verts[:, 0].astype(float), tris)
+    n = h.shape[0]
+    jj, ii = np.mgrid[0:n, 0:n]
+    z = h[verts[:, 0], verts[:, 1]].astype(float)
+    return np.asarray(mtri.LinearTriInterpolator(tri, z)(ii, jj).filled(0.0))
+
+
+RTIN_COAST_ZONE = (68000.0, 20000.0)  # côte basse et plate de la péninsule Courbet
+
+
+@figure("rtin", "rtin_mer")
+def fig_rtin_mer():
+    """Mer recouverte par les grands triangles : sans règle, règle au pixel, côte à 60 m."""
+    import rtin
+    from matplotlib.collections import PolyCollection
+    size = 129
+    h, win = _rtin_window(*RTIN_COAST_ZONE, size)
+    real_land = h > 1.0
+    ext = km_extent(win, 30)
+    relief = shaded_relief(h, 30)
+    cases = [("sans règle terre / mer", None, 1),
+             ("règle terre / mer, côte au pixel", 1.0, 1),
+             ("côte au pas de 60 m (défaut)", 1.0, 2)]
+    fig, axs = plt.subplots(1, 3, figsize=(12, 4.6), layout="constrained")
+    px_km2 = 0.03 ** 2
+    for ax, (name, sea, cpx) in zip(axs, cases):
+        err = rtin.compute_errors(h, sea, cpx)
+        verts, tris = rtin.extract(err, 20.0)
+        mesh_land = _mesh_land(h, verts, tris) > 1.0
+        img = relief.copy()
+        img[mesh_land & ~real_land] = matplotlib.colors.to_rgb(RED)
+        img[~mesh_land & real_land] = matplotlib.colors.to_rgb(ORANGE)
+        ax.imshow(img, extent=ext, interpolation="nearest")
+        # triangles qui touchent la terre seulement
+        keep = real_land[verts[tris][:, :, 0], verts[tris][:, :, 1]].any(axis=1)
+        x0, y1 = ext[0], ext[3]
+        polys = [[(x0 + (verts[v][1] + 0.5) * 0.03, y1 - (verts[v][0] + 0.5) * 0.03)
+                  for v in t] for t in tris[keep]]
+        ax.add_collection(PolyCollection(polys, fc="none", ec="#1b3f6b", lw=0.4))
+        sea_cov = (mesh_land & ~real_land).sum() * px_km2
+        lost = (~mesh_land & real_land).sum() * px_km2
+        ax.set_title(f"{name}\n{len(tris):_} triangles · mer couverte {sea_cov:.1f} km²"
+                     .replace("_", " ").replace(".", ","), fontsize=9)
+        bare(ax)
+    from matplotlib.patches import Patch
+    fig.legend(handles=[Patch(color=RED, label="mer recouverte par le maillage"),
+                        Patch(color=ORANGE, label="terre perdue")],
+               loc="outside lower center", ncol=2, frameon=False, fontsize=8.5)
+    scalebar(axs[0], 1, ext[0] + 0.15, ext[2] + 0.15, color=TEXT)
+    return fig
+
+
+@figure("rtin", "rtin_seuils")
+def fig_rtin_seuils():
+    """RTIN du MNT 30 m autour du mont Ross aux seuils 5, 10, 20 et 50 m (côte 60 m)."""
+    import rtin
+    from matplotlib.collections import PolyCollection
+    size = 257
+    h, win = _rtin_window(*PLACES["Mont Ross"], size)
+    ext = km_extent(win, 30)
+    relief = shaded_relief(h, 30)
+    land = h > 1.0
+    err = rtin.compute_errors(h, 1.0, 2)
+    fig, axs = plt.subplots(1, 4, figsize=(13, 3.9), layout="constrained")
+    for ax, thr in zip(axs, (5, 10, 20, 50)):
+        verts, tris = rtin.extract(err, float(thr))
+        real = np.abs(_mesh_land(h, verts, tris) - h)[land].max()
+        keep = land[verts[tris][:, :, 0], verts[tris][:, :, 1]].any(axis=1)
+        polys = [[(ext[0] + (verts[v][1] + 0.5) * 0.03, ext[3] - (verts[v][0] + 0.5) * 0.03)
+                  for v in t] for t in tris[keep]]
+        ax.imshow(relief, extent=ext, interpolation="bilinear")
+        ax.add_collection(PolyCollection(polys, fc="none", ec="#1b3f6b", lw=0.25))
+        ax.set_title(f"seuil {thr} m : {len(tris):_} triangles\n"
+                     f"({len(tris) / (2 * (size - 1) ** 2):.0%} de la grille) · "
+                     f"erreur réelle max {real:.0f} m".replace("_", " ").replace("%", " %"),
+                     fontsize=9)
+        bare(ax)
+    scalebar(axs[0], 2, ext[0] + 0.3, ext[2] + 0.3, color="white")
+    return fig
+
+
+RTIN_COMPARE_ZONE = (-1000.0, -29500.0)    # mont Ross et la côte sud
+
+
+@figure("rtin", "rtin_adaptatif")
+def fig_rtin_adaptatif():
+    """Fil de fer : grille 120 m contre RTIN 30 m (seuil 20, côte 60) sur 10 km."""
+    from matplotlib.collections import PolyCollection
+    x, y = RTIN_COMPARE_ZONE
+    half = 5000
+    box = (x - half, x + half, y - half, y + half)
+    win = window_m(x, y, 2 * half, 30)
+    h = read_dem(PROC / "kerguelen_local_30.tif", window=win)
+    relief = shaded_relief(h, 30)
+    ext = km_extent(win, 30)
+    out = ROOT / "output"
+    fig, axs = plt.subplots(1, 2, figsize=(11, 5.8), layout="constrained")
+    for ax, (name, f) in zip(axs, (("grille 120 m", "terrain_lod120.usdc"),
+                                   ("RTIN : MNT 30 m, seuil 20 m, côte 60 m",
+                                    "terrain_lod30_rtin20_c60.usdc"))):
+        xyz, counts, idx = usd_mesh(out / f)
+        polys = faces_in_box(xyz, counts, idx, (box[0] - 300, box[1] + 300,
+                                                box[2] - 300, box[3] + 300))
+        nv = len({tuple(p) for poly in polys for p in np.round(poly, 4)})
+        ax.imshow(relief, extent=ext, interpolation="bilinear")
+        ax.add_collection(PolyCollection(polys, fc="none", ec="#1b3f6b", lw=0.3))
+        ax.set_xlim(ext[0], ext[1])
+        ax.set_ylim(ext[2], ext[3])
+        ax.set_title(f"{name}\n~{nv:,} sommets sur ce carré".replace(",", " "))
+        bare(ax)
+    scalebar(axs[0], 2, ext[0] + 0.4, ext[2] + 0.4, color=TEXT)
+    return fig
+
+
+@figure("rtin", "rtin_gains", fmt="png")
+def fig_rtin_gains():
+    """Sommets en fonction du seuil (RTIN 120 et 30 m), et effet du pas de la côte."""
+    seuils = [5, 10, 20, 50, 100]
+    rtin120 = [333_755, 248_037, 160_343, 89_787, 71_040]
+    rtin30 = [1_455_142, 774_580, 468_008, 334_561, 309_133]
+    grids = {"grille 30 m": 8_132_094, "grille 60 m": 2_081_764,
+             "grille 120 m": 541_938}
+    coast = [30, 60, 120, 240, 480]
+    coast_v = [468_008, 324_010, 261_606, 241_515, 237_339]
+    coast_sea = [1.5, 45, 123, 237, 340]
+
+    fig, axs = plt.subplots(1, 3, figsize=(12, 3.9), layout="constrained",
+                            width_ratios=[1.5, 1, 1])
+    ax = axs[0]
+    for name, v in grids.items():
+        ax.axhline(v, color="#bbbbbb", lw=1, ls="--")
+        ax.text(170, v * 1.06, name, va="bottom", ha="right", fontsize=8, color=MUTED)
+    ax.plot(seuils, rtin30, "o-", color=ORANGE, lw=2, ms=6, mec="white")
+    ax.plot(seuils, rtin120, "o-", color=BLUE, lw=2, ms=6, mec="white")
+    ax.text(5.2, rtin30[0] * 0.6, "RTIN du MNT 30 m", color=TEXT, fontsize=8.5)
+    ax.text(5.2, 1.5e5, "RTIN du MNT 120 m", color=TEXT, fontsize=8.5)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xticks(seuils)
+    ax.set_xticklabels([str(s) for s in seuils])
+    ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    ax.set_xlim(4.3, 180)
+    ax.set_ylim(5e4, 1.2e7)
+    ax.set_xlabel("seuil (m)")
+    ax.set_ylabel("sommets (île entière)")
+    ax.set_title("Sommets selon le seuil, côte au pixel", loc="left")
+
+    for ax, values, label, fmt in ((axs[1], coast_v, "sommets", "{:,.0f}"),
+                                   (axs[2], coast_sea, "mer couverte (km²)", "{:g}")):
+        ax.plot(coast, values, "o-", color=ORANGE, lw=2, ms=6, mec="white")
+        ax.plot([60], [values[1]], "o", color=ORANGE, ms=10, mec=TEXT, mew=1)
+        ax.annotate("défaut", (60, values[1]), xytext=(8, 6),
+                    textcoords="offset points", fontsize=8, color=TEXT)
+        ax.set_xscale("log")
+        ax.set_xticks(coast)
+        ax.set_xticklabels([str(c) for c in coast])
+        ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+        ax.set_xlabel("pas de la côte (m)")
+        ax.set_title(f"RTIN 30 m, seuil 20 m : {label}", loc="left", fontsize=9)
+    axs[1].set_ylim(0, 5e5)
+    axs[1].yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(
+        lambda v, _: f"{v / 1000:.0f} k"))
+    axs[2].axhline(246, color="#bbbbbb", lw=1, ls="--")
+    axs[2].text(30, 252, "grille 120 m", fontsize=8, color=MUTED, va="bottom")
+    axs[2].axhline(103, color="#bbbbbb", lw=1, ls="--")
+    axs[2].text(30, 109, "grille 60 m", fontsize=8, color=MUTED, va="bottom")
+    for ax in axs:
+        for s in ("top", "right"):
+            ax.spines[s].set_visible(False)
+        ax.grid(axis="y", color="#eeeeee", lw=0.8)
+        ax.set_axisbelow(True)
     return fig
 
 
