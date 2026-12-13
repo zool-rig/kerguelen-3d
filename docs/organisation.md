@@ -1,82 +1,113 @@
 # Organisation du dépôt
 
+Seuls le code et la documentation sont versionnés. Les données se téléchargent, les
+sorties se régénèrent (`scripts/build_all.sh`, voir [l'index](README.md#construction-automatique)).
+
 ```
-kerguelen/
-├── data/
-│   ├── raw/
-│   │   ├── copernicus/          # tuiles Copernicus DEM d'origine (WGS 84, degrés)
-│   │   │   └── Copernicus_DSM_COG_10_S{49,50}_00_E0{68,69,70}_00_DEM.tif
-│   │   ├── inrae/               # rapport de classification de la végétation (PDF)
-│   │   ├── modis_landscapes/    # 5 paysages radiométriques MODIS (shapefile + ACP NDVI)
-│   │   ├── osm/                 # extrait OpenStreetMap (download_osm.sh)
-│   │   └── TAAF/                # exports PNG du serveur cartographique des TAAF (référence visuelle)
-│   └── processed/
-│       ├── kerguelen.vrt        # mosaïque virtuelle des 5 tuiles (pointe vers ../raw/copernicus/)
-│       ├── kerguelen_local_120.tif  # MNT reprojeté en mètres, pixel de 120 m (maillage)
-│       ├── kerguelen_local_30.tif   # même emprise, pixel de 30 m (normal map, texture)
-│       ├── derived/                 # couches dérivées du MNT 30 m (pente, exposition, TPI…)
-│       └── osm/                     # OSM reprojeté (GeoPackage), toponymes (names.csv)
-├── output/
-│   ├── kerguelen.usda           # USD racine : variantSets lod et textures (assemble_usd.py)
-│   ├── kerguelen_names.usda     # toponymes OSM, référencés en /Kerguelen/Names (names_to_usd.py)
-│   ├── terrain_lod{30,60,120,600}.usdc       # maillages, chargés en payload
-│   ├── kerguelen_normal_30_lod{60,120,600}.png  # normal map 16 bits par maillage
-│   ├── kerguelen_splat_30.png   # splat map RGBA : neige, roche, éboulis, végétation
-│   ├── kerguelen_water_30.png   # masque d'eau des lacs, bords adoucis
-│   ├── kerguelen_albedo_30.png  # couleur de base sRGB, 6000 × 6500
-│   └── udim/                    # albedo, eau, splat à 7,5 m en tuiles UDIM (hires_textures.py)
-├── docs/                        # documentation détaillée (index : docs/README.md)
-├── godot/                       # projet Godot 4.7 (étape 10)
-│   ├── main.tscn                # ciel, soleil, mer, terrain, caméra
-│   ├── scripts/fly_camera.gd    # caméra libre
-│   ├── scripts/hud.gd           # HUD (F3)
-│   ├── scripts/place_labels.gd  # noms de lieux (Label3D + icône par famille)
-│   ├── scripts/legend_bar.gd    # barre des familles (icône, œil)
-│   ├── scripts/help_panel.gd    # aide des commandes (F1)
-│   ├── scripts/key_names.gd     # nom lisible des touches d'une action (KeyNames)
-│   ├── scripts/places_menu.gd   # menu des lieux (Tab) : recherche, filtres par famille
-│   ├── scripts/marker.gd        # marqueur d'un lieu (PlaceMarker) : colonne + pointe animée
-│   ├── scripts/utils.gd         # fold : minuscules sans accents pour la recherche
-│   ├── shaders/                 # marker_beam, marker_pin (shaders du marqueur)
-│   ├── assets/terrain/          # .glb exporté par export_gltf.py (non versionné)
-│   └── assets/icons/            # icônes des familles, make_icons.py (non versionné)
-├── references/                  # images satellite pour comparer à l'œil (non versionnées)
-├── scenes/
-│   └── kerguelen.blend          # scène Blender (générée par build_scene.py, non versionnée)
-├── scripts/
-│   ├── build_all.sh             # construit tout (venv, téléchargements, chaîne complète)
-│   ├── check_env.sh             # vérifie GDAL, le venv, Blender, Godot, les données
-│   ├── download_data.sh         # télécharge les tuiles Copernicus
-│   ├── tif_to_usd.py            # conversion GeoTIFF métrique → maillage USD (grille ou --rtin)
-│   ├── rtin.py                  # maillage adaptatif RTIN (erreurs, extraction)
-│   ├── rtin_preview.py          # aperçu 2D du RTIN sur un extrait du MNT (matplotlib)
-│   ├── build_lods.sh            # MNT, maillage et normal map par LOD, maillages RTIN, puis la racine
-│   ├── assemble_usd.py          # USD racine : variantSets, payloads, matériau, noms
-│   ├── export_gltf.py           # USD → glTF pour Godot (dans Blender)
-│   ├── make_icons.py            # icônes des familles de toponymes (QPainter) pour Godot
-│   ├── names_to_usd.py          # toponymes OSM → prims USD posés sur le relief
-│   ├── dem_to_normalmap.py      # normal map du MNT 30 m pour le maillage 120 m
-│   ├── derive_layers.sh         # couches dérivées (GDAL), appelle derive_layers.py
-│   ├── derive_layers.py         # northness / eastness, TPI multi-échelle
-│   ├── splat.py                 # règles → splat map (4 classes)
-│   ├── splat_to_albedo.py       # splat map + palette → albedo
-│   ├── hires_textures.py        # mêmes règles sur couches sur-échantillonnées → UDIM 7,5 m
-│   ├── import_modis.sh          # paysages MODIS → grille de travail
-│   ├── calibrate_veg.py         # calibre la limite de végétation sur la verdure MODIS
-│   ├── build_scene.py           # reconstruit la scène Blender (bpy)
-│   ├── download_osm.sh          # extrait OSM via Overpass (requête : osm/kerguelen.overpassql)
-│   ├── import_osm.sh            # OSM → GeoPackage, toponymes, rasters glaciers / lacs
-│   └── compare_osm.py           # compare neige, lacs et sommets à OSM
-├── tests/                       # tests pytest (python -m pytest tests -q)
+kerguelen-3d/
+├── data/                                  # non versionné
+│   ├── raw/                               # téléchargé, à ne pas modifier
+│   │   ├── copernicus/                    # tuiles Copernicus DEM (WGS 84, degrés), download_data.sh
+│   │   ├── osm/                           # extrait OpenStreetMap, download_osm.sh
+│   │   ├── modis_landscapes/              # paysages MODIS (à la main), calage de la végétation
+│   │   ├── inrae/                         # rapport de classification de la végétation (PDF, à la main)
+│   │   ├── faune/                         # données faune, pour la simulation (en pause)
+│   │   └── TAAF/                          # exports du serveur cartographique des TAAF (référence visuelle)
+│   └── processed/                         # régénéré
+│       ├── kerguelen.vrt                  # mosaïque virtuelle des tuiles            → 01
+│       ├── kerguelen_local_{30,60,120,600}.tif  # MNT reprojetés, grilles de travail → 01
+│       ├── derived/                       # pente, exposition, TPI, côte, lacs, rasters OSM, MODIS → 05, 06
+│       └── osm/                           # GeoPackage OSM reprojeté, names.csv      → 06
+├── output/                                # non versionné, régénéré
+│   ├── kerguelen.usda                     # racine USD : variants lod et textures    → 07
+│   ├── kerguelen_names.usda               # toponymes, référencés en /Kerguelen/Names → 06, 07
+│   ├── terrain_lod{30,60,120,600}.usdc    # maillages en grille, chargés en payload → 02
+│   ├── terrain_lod30_rtin20_c60.usdc      # maillage adaptatif RTIN                  → 03
+│   ├── kerguelen_normal_30_<variant>.png  # normal map 16 bits par maillage (sauf LOD 30) → 04
+│   ├── kerguelen_{splat,water,albedo}_30.png  # splat map, masque d'eau, albedo     → 05
+│   ├── udim/                              # mêmes textures en tuiles UDIM, 10 m et 7,5 m → 05
+│   └── doc_renders/                       # rendus et captures bruts pour la doc (voir plus bas)
+├── docs/                                  # documentation (index : docs/README.md)
+│   ├── 01-mnt.md … 09-godot.md            # pages, dans l'ordre de lecture
+│   ├── installation.md, organisation.md, sources.md
+│   └── img/<page>/                        # figures, régénérées par script (voir plus bas)
+├── godot/                                 # projet Godot 4.7                         → 09
+│   ├── project.godot                      # réglages, InputMap (touches)
+│   ├── main.tscn                          # ciel, soleil, mer, terrain, caméra, interface
+│   ├── scripts/fly_camera.gd              # caméra libre, vol vers un lieu (FlyCamera)
+│   ├── scripts/hud.gd                     # HUD (F3)
+│   ├── scripts/place_labels.gd            # noms de lieux : Label3D + icône (PlaceLabels)
+│   ├── scripts/legend_bar.gd              # barre des familles (icône, œil)
+│   ├── scripts/help_panel.gd              # aide des commandes (F1)
+│   ├── scripts/key_names.gd               # nom lisible des touches d'une action (KeyNames)
+│   ├── scripts/places_menu.gd             # menu des lieux (Tab) : recherche, filtres
+│   ├── scripts/marker.gd                  # marqueur d'un lieu (PlaceMarker)
+│   ├── scripts/utils.gd                   # fold : minuscules sans accents
+│   ├── shaders/                           # marker_beam, marker_pin
+│   ├── assets/terrain/                    # .glb, export_gltf.py (non versionné)
+│   └── assets/icons/                      # icônes des familles, make_icons.py (non versionné)
+├── references/                            # images satellite pour comparer à l'œil (non versionné)
+├── scenes/kerguelen.blend                 # scène Blender, build_scene.py (non versionné)
+├── scripts/                               # voir le tableau ci-dessous
+├── tests/                                 # pytest : python -m pytest tests -q (rtin.py)
 ├── requirements.txt
-├── CLAUDE.md                    # contexte du projet pour Claude Code
+├── CLAUDE.md                              # contexte du projet pour Claude Code
 └── README.md
 ```
 
-Versionnés dans git : `scripts/`, `godot/` (sans les assets générés), la documentation et `requirements.txt`.
+## Scripts
+
+| Script | Rôle | Page |
+|---|---|---|
+| `build_all.sh` | construit tout, ne refait que ce qui a changé | [index](README.md#construction-automatique) |
+| `check_env.sh` | diagnostic : GDAL, venv, Blender, Godot, données | [installation](installation.md) |
+| `download_data.sh` | tuiles Copernicus | [01](01-mnt.md) |
+| `build_lods.sh` | MNT, maillages et normal maps par LOD, RTIN, puis la racine USD | [02](02-maillage.md) |
+| `tif_to_usd.py` | GeoTIFF métrique → maillage USD (grille ou `--rtin`) | [02](02-maillage.md), [03](03-rtin.md) |
+| `rtin.py` | maillage adaptatif RTIN (erreurs, extraction) | [03](03-rtin.md) |
+| `rtin_preview.py` | aperçu 2D du RTIN sur un extrait du MNT | [03](03-rtin.md) |
+| `dem_to_normalmap.py` | normal map du MNT 30 m pour un maillage (`--mesh` pour un RTIN) | [04](04-normal-map.md) |
+| `derive_layers.sh`, `derive_layers.py` | couches dérivées : pente, exposition, TPI, côte, lacs | [05](05-textures.md) |
+| `splat.py` | règles → splat map et masque d'eau (`PARAMS`) | [05](05-textures.md) |
+| `splat_to_albedo.py` | splat map + palette → albedo | [05](05-textures.md) |
+| `hires_textures.py` | mêmes règles sur couches sur-échantillonnées → UDIM | [05](05-textures.md) |
+| `import_modis.sh`, `calibrate_veg.py` | paysages MODIS, calage de la limite de végétation | [05](05-textures.md) |
+| `download_osm.sh`, `osm/kerguelen.overpassql` | extrait OSM via Overpass | [06](06-osm.md) |
+| `import_osm.sh` | OSM → GeoPackage, toponymes, rasters glaciers et lacs | [06](06-osm.md) |
+| `compare_osm.py` | compare neige, lacs et sommets à OSM | [06](06-osm.md) |
+| `names_to_usd.py` | toponymes → prims USD posés sur le relief | [06](06-osm.md) |
+| `assemble_usd.py` | racine USD : variantSets, payloads, matériau, noms | [07](07-usd.md) |
+| `build_scene.py` (bpy) | reconstruit la scène Blender | [08](08-blender.md) |
+| `export_gltf.py` (bpy) | USD → glTF pour Godot | [09](09-godot.md) |
+| `make_icons.py` (PySide6) | icônes des familles de toponymes pour Godot | [09](09-godot.md) |
+
+## Figures de la documentation
+
+Toutes les images de `docs/img/` se régénèrent. Les rendus et captures bruts passent par
+`output/doc_renders/` (non versionné), puis `doc_figures.py` les recadre, les assemble
+et les compresse (JPG qualité 85 pour les images, PNG 256 couleurs pour les schémas).
+
+| Script | Produit | Lancement |
+|---|---|---|
+| `doc_figures.py` (matplotlib) | toutes les figures finales : cartes, schémas, assemblages | `python scripts/doc_figures.py [noms…]` (`--list` pour la liste) |
+| `doc_renders.py` (bpy) | rendus Cycles des pages maillage, RTIN, normal map | `blender -b --python scripts/doc_renders.py [-- noms…]` |
+| `doc_screens.py` (bpy) | captures de l'interface Blender | `blender --factory-startup --python scripts/doc_screens.py` |
+| `doc_godot.gd` (SceneTree) | captures du projet Godot | `godot --path godot -s "$PWD/scripts/doc_godot.gd"` |
+| `storm_render` (dans `doc_figures.py`) | rendus Storm de la racine USD | via `usdrecord` d'OpenUSD (`USD_ROOT`, défaut `~/usd_root`) |
+
+`doc_screens.py` et `doc_godot.gd` ouvrent une vraie fenêtre (il faut un écran), qui se
+ferme seule. Chaque page indique à sa fin la commande qui refait ses figures.
+
+## Versionné ou non
+
+Versionnés : `scripts/`, `tests/`, `godot/` (sans les assets générés), `docs/` (figures
+comprises), `requirements.txt`, `README.md`, `CLAUDE.md`.
+
 Non versionnés (voir `.gitignore`) :
 
 - `data/raw/` : données téléchargées, à ne pas modifier ;
 - `data/processed/` et `output/` : régénérés par les scripts ;
 - `references/` et `data/raw/TAAF/` : images de tiers, pour usage personnel ;
-- `scenes/*.blend` : reconstruits par `scripts/build_scene.py`.
+- `scenes/*.blend` : reconstruits par `build_scene.py` ;
+- `godot/.godot/`, `godot/assets/terrain/`, `godot/assets/icons/` : cache d'import et
+  assets générés.

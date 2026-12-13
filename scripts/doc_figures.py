@@ -1697,8 +1697,11 @@ def DistantLight "Fill"
 """
     with tempfile.NamedTemporaryFile("w", suffix=".usda", delete=False) as f:
         f.write(layer)
-    cmd = (f"source ~/usd_root/scripts/set_usd_env.sh >/dev/null && "
-           f"python3.12 ~/usd_root/bin/usdrecord --disableCameraLight --camera /Cam "
+    import os
+    # OpenUSD complet (usdrecord n'est pas dans usd-core) : USD_ROOT, défaut ~/usd_root
+    usd = os.environ.get("USD_ROOT", "~/usd_root")
+    cmd = (f"source {usd}/scripts/set_usd_env.sh >/dev/null && "
+           f"python3.12 {usd}/bin/usdrecord --disableCameraLight --camera /Cam "
            f"--imageWidth {width} {f.name} {out}")
     subprocess.run(["bash", "-c", cmd], check=True, capture_output=True)
     Path(f.name).unlink()
@@ -1829,6 +1832,63 @@ def fig_usd_materiau():
 
 
 # --- programme ------------------------------------------------------------
+
+# --- index (docs/README.md) -----------------------------------------------
+
+@figure("index", "pipeline", fmt="png")
+def fig_pipeline():
+    """Schéma : des sources aux logiciels, chaque bloc avec sa page de documentation."""
+    fig, ax = plt.subplots(figsize=(12, 6.2), layout="constrained")
+    SRC, STEP, USD_C, DCC = "#f2f2f2", "#ffffff", "#e8f0fb", "#fdebd9"
+    W, H = 2.25, 0.8
+    boxes = {
+        "cop": (0.0, 5.4, "Copernicus GLO-30\nMNT 30 m, degrés", SRC),
+        "osm": (0.0, 3.0, "OpenStreetMap\nnoms, glaciers, eau", SRC),
+        "modis": (0.0, 0.8, "MODIS NDVI\npaysages de végétation", SRC),
+        "mnt": (2.85, 5.4, "01 MNT\ngdalwarp → grilles 30…600 m", STEP),
+        "osmi": (2.85, 3.0, "06 OSM\nimport_osm.sh", STEP),
+        "mesh": (5.7, 6.1, "02 · 03 maillages\ntif_to_usd.py (grille, RTIN)", STEP),
+        "nm": (5.7, 4.75, "04 normal maps\ndem_to_normalmap.py", STEP),
+        "names": (5.7, 3.4, "06 noms\nnames_to_usd.py", STEP),
+        "tex": (5.7, 2.05, "05 textures\nsplat.py, albedo, UDIM", STEP),
+        "calib": (2.85, 0.8, "05 calibrage\ncalibrate_veg.py", STEP),
+        "usd": (8.55, 4.0, "07 kerguelen.usda\nassemble_usd.py", USD_C),
+        "blend": (11.2, 5.0, "08 Blender\nbuild_scene.py", DCC),
+        "godot": (11.2, 2.9, "09 Godot\nexport_gltf.py → .glb", DCC),
+    }
+    for x, y, text, fc in boxes.values():
+        _box(ax, x, y, W, H, text, fc=fc, fs=8)
+
+    def left(k):
+        x, y, *_ = boxes[k]
+        return (x, y + H / 2)
+
+    def right(k):
+        x, y, *_ = boxes[k]
+        return (x + W, y + H / 2)
+
+    for a, b in [("cop", "mnt"), ("osm", "osmi"), ("mnt", "mesh"), ("mnt", "nm"),
+                 ("mnt", "tex"), ("mnt", "names"), ("osmi", "tex"), ("osmi", "names"),
+                 ("mesh", "usd"), ("nm", "usd"), ("tex", "usd"), ("names", "usd"),
+                 ("usd", "blend")]:
+        _arrow(ax, right(a), left(b))
+    _arrow(ax, right("modis"), left("calib"), color=ORANGE, ls="--")
+    _arrow(ax, right("calib"), left("tex"), color=ORANGE, ls="--")
+    ax.text(5.75, 1.2, "valeurs reportées\ndans PARAMS", fontsize=7.5, color=ORANGE,
+            style="italic", ha="left")
+    _arrow(ax, right("usd"), left("godot"))
+    ax.text(10.55, 3.55, "via Blender", fontsize=7.5, color=MUTED, style="italic",
+            ha="center")
+    for x, label in [(1.12, "sources"), (3.97, "préparation"), (6.82, "produits"),
+                     (9.67, "assemblage"), (12.32, "logiciels")]:
+        ax.text(x, 7.25, label, ha="center", fontsize=9, color=MUTED)
+    ax.text(6.9, 0.2, "le numéro est celui de la page de documentation ; "
+            "scripts/build_all.sh enchaîne tout", ha="center", fontsize=8, color=MUTED)
+    ax.set_xlim(-0.2, 13.6)
+    ax.set_ylim(0, 7.5)
+    ax.axis("off")
+    return fig
+
 
 # --- page 08-blender.md ---------------------------------------------------
 # Captures de l'interface : blender --factory-startup --python scripts/doc_screens.py

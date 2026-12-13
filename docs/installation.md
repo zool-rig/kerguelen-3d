@@ -1,8 +1,9 @@
 # Installation détaillée
 
 En temps normal, `scripts/build_all.sh` suffit (voir le README) : il crée le venv,
-vérifie l'environnement, télécharge les données et enchaîne toutes les étapes. Cette
-page détaille ce qu'il fait, pour dépanner ou travailler étape par étape.
+vérifie l'environnement, télécharge les données et enchaîne toute la chaîne (voir
+« Construction automatique » dans [l'index](README.md#construction-automatique)). Cette
+page détaille ce qu'il fait, pour dépanner ou lancer les scripts un par un.
 
 `scripts/check_env.sh` fait le diagnostic sans rien installer : version de GDAL,
 programmes et scripts `gdal_*.py`, pilotes OSM et GPKG, modules Python du venv,
@@ -79,6 +80,18 @@ Les deux jeux de Recherche Data Gouv bloquent les téléchargements automatiques
 récupérer à la main dans un navigateur.
 
 - `data/raw/modis_landscapes/` : tous les fichiers de https://doi.org/10.57745/2E1IKK
-  (seulement pour recalibrer la végétation, étape 7 : les valeurs retenues sont déjà dans `splat.py`) ;
+  (seulement pour recalibrer la végétation, voir [05-textures.md](05-textures.md) : les
+  valeurs retenues sont déjà dans `splat.py`) ;
 - `data/raw/inrae/` : le PDF de https://doi.org/10.57745/BIZOOT (documentation des
   classes de végétation, pas utilisé par les scripts).
+
+## 4. Logiciels (facultatifs)
+
+| Logiciel | Sert à | Pages |
+|---|---|---|
+| Blender ≥ 5.3 (`blender` dans le PATH) | scène Blender, export glTF pour Godot, rendus et captures de la doc | [08](08-blender.md), [09](09-godot.md) |
+| Godot 4.7 (`godot` dans le PATH) | le projet `godot/` | [09](09-godot.md) |
+| OpenUSD complet (usdview, `usdrecord`) | inspecter l'USD ; rendus Storm de la doc (`USD_ROOT`, défaut `~/usd_root`) | [07](07-usd.md) |
+
+Le paquet Python `usd-core` du venv suffit à écrire et lire l'USD ; il ne contient ni
+usdview ni `usdrecord`. Blender embarque son propre module `pxr`.
