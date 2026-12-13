@@ -6,3 +6,4 @@ rasterio==1.5.2
 usd-core==26.11
 PySide6-Essentials==6.12.1   # make_icons.py (QPainter)
 pytest==9.2.0                # tests/ (python -m pytest tests -q)
+matplotlib==3.11.2          # rtin_preview.py

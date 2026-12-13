@@ -271,7 +271,8 @@ def test_erreur_reelle_proche_du_seuil(seuil):
     l'erreur d'un enfant est mesurée par rapport à SON hypoténuse, pas par rapport au
     plan de l'ancêtre gardé, et les écarts de plusieurs niveaux peuvent s'additionner.
     Mesuré sur une implémentation de référence : jusqu'à ~1,2 × le seuil sur relief
-    lisse, ~1,35 × sur du bruit. Marge de 1,5 ×."""
+    lisse, ~1,35 × sur du bruit (et jusqu'à ~1,7 × sur le vrai MNT, voir
+    rtin_preview.py). Marge de 1,5 × sur ce relief synthétique."""
     for seed in range(4):
         h = smooth(65, seed)
         assert max_interpolation_error(h, *mesh(h, seuil)) <= 1.5 * seuil

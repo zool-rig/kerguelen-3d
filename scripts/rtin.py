@@ -7,7 +7,8 @@ triangle en deux (angle droit → milieu de l'hypoténuse) seulement si l'erreur
 verticale commise en ne le coupant pas dépasse un seuil (en mètres).
 
 Le seuil n'est pas une borne stricte de l'erreur réelle (voir
-test_erreur_reelle_proche_du_seuil) : en pratique ~1,2 × le seuil sur un relief lisse.
+test_erreur_reelle_proche_du_seuil) : ~1,2 × le seuil sur un relief lisse synthétique,
+jusqu'à ~1,7 × sur le MNT réel (extrait du mont Ross à 120 m, seuils 20 et 50 m).
 
 Conventions :
     sommet    (j, i) = (ligne, colonne), comme dans le reste du projet (ligne 0 au nord).
