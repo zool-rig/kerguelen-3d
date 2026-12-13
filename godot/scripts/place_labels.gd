@@ -5,7 +5,7 @@ extends Node3D
 const Utils = preload("res://scripts/utils.gd")
 
 const FAMILY_OF_KIND := {
-	# Peaks (222)
+	# Peaks (220 ; 222 dans OSM, voir KIND_FIX)
 	"peak": "Peaks",             # 217
 	"volcano": "Peaks",          # 5
 	# Relief (39)
@@ -21,12 +21,14 @@ const FAMILY_OF_KIND := {
 	"island": "Islands",         # 35
 	"islet": "Islands",          # 28
 	"archipelago": "Islands",    # 21
-	# Coast (62)
+	# Coast (64)
 	"cape": "Coast",             # 29
 	"peninsula": "Coast",        # 14
 	"beach": "Coast",            # 7
 	"isthmus": "Coast",          # 6
 	"shingle": "Coast",          # 6
+	"arch": "Coast",             # 1, Arche des Kerguelen (KIND_FIX de names_to_usd.py)
+	"stack": "Coast",            # 1, Doigt de Saint Anne
 	# Sea (142)
 	"bay": "Sea",                # 105
 	"fjord": "Sea",              # 20
@@ -60,7 +62,7 @@ const LABEL_DISTANCE_BY_FAMILY := {
 	"Islands": 60000.0,    # repères majeurs, peu nombreux et espacés
 	"Glaciers": 40000.0,   # grandes surfaces (Cook…), lisibles de haut
 	"Sea": 30000.0,        # baies et fjords structurent la côte découpée
-	"Peaks": 25000.0,      # 222 sommets : au-delà, la soupe de texte
+	"Peaks": 25000.0,      # 220 sommets : au-delà, la soupe de texte
 	"Places": 20000.0,     # 181 lieux-dits, denses autour du golfe du Morbihan
 	"Coast": 12000.0,      # caps et presqu'îles, détail de côte
 	"Lakes": 10000.0,      # 222 lacs, souvent petits

@@ -54,13 +54,13 @@ Godot.
 
 | Famille | Types OSM | Lieux |
 |---|---|---|
-| `Peaks` | peak, volcano | 222 |
+| `Peaks` | peak, volcano | 220 |
 | `Lakes` | lake, pond, lagoon, reservoir, water | 222 |
 | `Places` | locality, hamlet, village, town, isolated_dwelling | 214 |
 | `Rivers` | river, stream, spring | 195 |
 | `Sea` | bay, fjord, channel, strait, detroit, anse | 142 |
 | `Islands` | island, islet, archipelago | 84 |
-| `Coast` | cape, peninsula, isthmus, beach, shingle | 62 |
+| `Coast` | cape, peninsula, isthmus, beach, shingle, arch, stack | 64 |
 | `Relief` | saddle, ridge, valley, cliff, bare_rock, cave_entrance | 39 |
 | `Glaciers` | glacier | 29 |
 | `Land` | grassland, wetland | 16 |
@@ -82,13 +82,21 @@ Ross culmine à ~1 850 m : le radar sous-estime les pics étroits ([01-mnt.md](0
 maximum. Sans les cellules, Mont de la Station serait posé à 67 m, sur le flanc de Mont
 Magnétique-Nord, au lieu de 31 m.*
 
-Sur les 222 sommets, le gain médian sur l'altitude bilinéaire au nœud est de 2,5 m.
+**Deux corrections du type OSM** (`KIND_FIX`) : l'Arche des Kerguelen et le Doigt de
+Saint Anne, deux rochers côtiers, sont tagués `natural=peak`. Le MNT 30 m ne voit pas un
+rocher de cette taille : la recherche prenait la falaise voisine (+97 m et +61 m). Aucune
+règle géométrique ne les distingue d'un nœud décalé comme celui du mont Ross (dont le nœud
+est lui aussi séparé du sommet par un petit col). Ils passent donc en `Coast` (types
+`arch` et `stack`), à l'altitude du MNT au nœud (14 et 23 m).
+
+Sur les 220 sommets, le gain médian sur l'altitude bilinéaire au nœud est de 2,5 m
+(au plus 75 m, la Roche Claire, probablement un nœud posé sur un épaulement).
 Passer de 200 m à 300 m avec les cellules a changé 27 sommets : 25 gagnent de 0,4 à 32 m
 (le mont Ross 14 m), et les 2 buttes qui prenaient le point haut d'un voisin
 redescendent (Mont de la Station 49 → 31 m, Petit Petit Pois 40 → 24 m).
 
 Les positions OSM sont-elles fiables ? `compare_osm.py` le vérifie : les 222 sommets
-nommés tombent tous sur une crête du MNT (TPI 300 m positif, médiane +67 m), et les
+nommés d'OSM tombent tous sur une crête du MNT (TPI 300 m positif, médiane +67 m), et les
 2 cotes d'altitude sont à ~20 m du MNT.
 
 ## Les glaciers

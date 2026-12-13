@@ -150,7 +150,7 @@ Vitesse lissée par une moyenne glissante (`SPEED_SMOOTHING`).
   l'altitude de la caméra compte), avec un fondu sur 30 % de la distance
   (`visibility_range_end_margin`, en mètres).
 - Sommets (`peak_distance`) : interpolation de 5 km à 200 m jusqu'à 60 km à 1 400 m, avec
-  une puissance 1,5 pour écraser les sommets moyens (17 des 222 sommets visibles à 40 km
+  une puissance 1,5 pour écraser les sommets moyens (17 des 220 sommets visibles à 40 km
   ou plus).
 - Un `Node3D` par famille sous `Locations` ; F2 cache le parent (l'état des familles est
   conservé). `legend_bar.gd` écoute les signaux `family_visibility_changed` et
@@ -193,7 +193,7 @@ touche de déplacement l'interrompt (`stop_flight`). Le vol ne touche pas à
   (`marker_pin.gdshader` : éclairée, lueur qui pulse).
 - Taille constante à l'écran : échelle de `Pin` ∝ distance, comme `fixed_size` des
   `Label3D` ; la colonne s'élargit et s'allonge pour toujours dépasser la pointe. Tailles
-  en pixels logiques (`window/stretch/scale`).
+  en pixels logiques (base 1280 × 720, stretch `canvas_items`).
 - Animation par `Tween` : chute avec rebonds, puis flottement et rotation en boucle,
   sur `PinMesh` (enfant de `Pin`), donc ses déplacements suivent l'échelle.
 - Disparition (`unmark()`) à moins de `VISIBILITY_RANGE_END` (distance horizontale), mais

@@ -163,8 +163,12 @@ Y-up droit : avec X à l'est et Y en haut, Z pointe vers le sud.
 ```bash
 scripts/build_lods.sh                    # maillages, normal maps, puis assemble_usd.py
 python scripts/assemble_usd.py [--lod lod120] [--textures tex30m]   # sélections par défaut
-usdchecker output/kerguelen.usda
+usdchecker output/kerguelen.usda          # « Success! »
 ```
+
+Avec les binaires OpenUSD de NVIDIA (`~/usd_root`), `usdchecker` ne trouve pas seul son
+Python embarqué : `source ~/usd_root/scripts/set_usd_env.sh`, puis
+`PYTHONHOME=~/usd_root/python usdchecker output/kerguelen.usda`.
 
 `assemble_usd.py` ne crée que les variants dont les fichiers existent. Les textures
 venant après les maillages, le relancer après `splat_to_albedo.py` et après

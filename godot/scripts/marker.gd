@@ -6,7 +6,8 @@ extends Node3D
 ## Pin (Node3D) porte l'échelle liée à la distance ; PinMesh, son enfant, porte
 ## l'animation : ses déplacements, en unités de la pointe, suivent donc l'échelle.
 
-# « pixels » du viewport = pixels logiques (window/stretch/scale dans project.godot)
+# « pixels » du viewport = pixels logiques : base 1280 × 720 (stretch canvas_items,
+# project.godot), donc une taille fixe en proportion de l'écran
 const PIN_PIXELS := 28.0        # hauteur de la pointe à l'écran
 const BEAM_PIXELS := 3.0        # rayon de la colonne à l'écran…
 const BEAM_MIN_RADIUS := 8.0    # …mais jamais moins que ça, en m

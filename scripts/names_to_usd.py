@@ -53,7 +53,7 @@ FAMILIES = {
     "Relief": ("saddle", "ridge", "valley", "cliff", "bare_rock", "cave_entrance"),
     "Glaciers": ("glacier",),
     "Islands": ("island", "islet", "archipelago"),
-    "Coast": ("cape", "peninsula", "isthmus", "beach", "shingle"),
+    "Coast": ("cape", "peninsula", "isthmus", "beach", "shingle", "arch", "stack"),
     "Sea": ("bay", "fjord", "channel", "strait", "detroit", "anse"),
     "Lakes": ("lake", "pond", "lagoon", "reservoir", "water"),
     "Rivers": ("river", "stream", "spring"),
@@ -61,6 +61,14 @@ FAMILIES = {
     "Land": ("grassland", "wetland"),
 }
 FAMILY_OF = {kind: fam for fam, kinds in FAMILIES.items() for kind in kinds}
+
+# Corrections du type OSM, par identifiant. Deux rochers côtiers célèbres sont tagués
+# natural=peak : le MNT 30 m ne les voit pas, et la recherche du point haut prenait la
+# falaise voisine (Arche +97 m, Doigt +61 m). Ils passent en Coast, altitude au nœud.
+KIND_FIX = {
+    "node/6096838965": "arch",    # Arche des Kerguelen
+    "node/6069302688": "stack",   # Doigt de Saint Anne (aiguille)
+}
 
 
 def prim_name(name):
@@ -121,6 +129,8 @@ def main():
         raise SystemExit(f"{NAMES.relative_to(ROOT)} absent : lancer scripts/import_osm.sh")
     with open(NAMES, newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
+    for row in rows:
+        row["kind"] = KIND_FIX.get(row["osm"], row["kind"])
     dem = Dem(DEM)
     peaks = np.array([(float(r["x"]), float(r["y"])) for r in rows
                       if r["kind"] in FAMILIES["Peaks"]])

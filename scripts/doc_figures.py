@@ -1994,7 +1994,7 @@ def fig_godot_depart():
 @figure("godot", "godot_menu")
 def fig_godot_menu():
     """Godot : le menu des lieux (Tab), recherche « mont r », Mont Ross sélectionné."""
-    return screenshot("godot_menu", box=(893, 218, 2180, 1512), width=900)
+    return screenshot("godot_menu", box=(902, 230, 2172, 1500), width=900)
 
 
 @figure("godot", "godot_marqueur")
