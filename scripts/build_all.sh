@@ -85,7 +85,7 @@ if (( FORCE )); then scripts/build_lods.sh -f; else scripts/build_lods.sh; fi
 DEM30=data/processed/kerguelen_local_30.tif
 D=data/processed/derived
 step "couches dérivées" \
-  "$D/land.tif $D/slope.tif $D/aspect.tif $D/northness.tif $D/eastness.tif $D/tpi_90.tif $D/tpi_300.tif $D/tpi_1500.tif $D/coast_dist.tif $D/lakes.tif" \
+  "$D/land.tif $D/slope.tif $D/aspect.tif $D/northness.tif $D/eastness.tif $D/tpi_90.tif $D/tpi_300.tif $D/tpi_1500.tif $D/coast_dist.tif $D/sea_dist.tif $D/lakes.tif" \
   "$DEM30 scripts/derive_layers.sh scripts/derive_layers.py" \
   scripts/derive_layers.sh
 
@@ -138,6 +138,9 @@ if want godot; then
   step "terrain glTF" "godot/assets/terrain/kerguelen_lod120.glb" \
     "$ROOT_USD output/terrain_lod120.usdc $ALBEDO $WATER scripts/build_scene.py scripts/export_gltf.py" \
     blender -b -q --python scripts/export_gltf.py
+  step "distance en mer (Godot)" "godot/assets/terrain/kerguelen_sea_dist.png" \
+    "$D/sea_dist.tif scripts/sea_to_godot.py" \
+    "$PY" scripts/sea_to_godot.py
   step "icônes" "godot/assets/icons/Peaks.png godot/assets/icons/eye_open.png" "scripts/make_icons.py" \
     "$PY" scripts/make_icons.py
 fi

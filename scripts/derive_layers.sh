@@ -48,6 +48,13 @@ echo "distance à la côte"
 gdal_proximity.py "$OUT/land.tif" "$OUT/coast_dist.tif" -values 0 -distunits GEO \
   -ot Float32 "${CO[@]}" -q
 
+# Même chose côté mer : distance de chaque pixel à la terre (valeur 1) la plus proche.
+# Les pixels de terre valent 0. Sert de profondeur provisoire à la mer de Godot
+# (sea_to_godot.py), en attendant la bathymétrie.
+echo "distance à la terre (mer)"
+gdal_proximity.py "$OUT/land.tif" "$OUT/sea_dist.tif" -values 1 -distunits GEO \
+  -ot Float32 "${CO[@]}" -q
+
 # Exposition en composantes continues, TPI multi-échelle, lacs bruts.
 echo "nord/est + TPI 300 m / 1500 m + lacs bruts"
 "$PY" scripts/derive_layers.py "$DEM" "$OUT"

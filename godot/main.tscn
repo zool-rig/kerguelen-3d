@@ -2,6 +2,8 @@
 
 [ext_resource type="PackedScene" uid="uid://bvqprsqen5cc2" path="res://assets/terrain/kerguelen_lod120.glb" id="1_terrain"]
 [ext_resource type="Script" uid="uid://dx3825llpcg3u" path="res://scripts/fly_camera.gd" id="2_camera"]
+[ext_resource type="Shader" uid="uid://by16uspx8kyj1" path="res://shaders/sea.gdshader" id="2_efxa6"]
+[ext_resource type="Texture2D" uid="uid://s046o4xsfmvx" path="res://assets/terrain/kerguelen_sea_dist.png" id="14_seadist"]
 [ext_resource type="Script" uid="uid://dha7lhsqf8hqy" path="res://scripts/hud.gd" id="3_h2yge"]
 [ext_resource type="Script" uid="uid://cpbcdkt251r80" path="res://scripts/place_labels.gd" id="4_1bvp3"]
 [ext_resource type="Script" uid="uid://dled80i60wua7" path="res://scripts/legend_bar.gd" id="5_272bh"]
@@ -32,13 +34,16 @@ fog_density = 3e-06
 fog_aerial_perspective = 0.4
 fog_sky_affect = 0.0
 
-[sub_resource type="StandardMaterial3D" id="sea_mat"]
-albedo_color = Color(0.05, 0.11, 0.16, 1)
-metallic_specular = 0.3
-roughness = 0.55
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_adg3l"]
+render_priority = 0
+shader = ExtResource("2_efxa6")
+shader_parameter/shore_color = Color(0.1, 0.2, 0.2, 1)
+shader_parameter/deep_color = Color(0.1, 0.15, 0.2, 1)
+shader_parameter/shore_width = 2500.0
+shader_parameter/sea_dist = ExtResource("14_seadist")
 
 [sub_resource type="PlaneMesh" id="sea_mesh"]
-material = SubResource("sea_mat")
+material = SubResource("ShaderMaterial_adg3l")
 size = Vector2(2000000, 2000000)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_1bvp3"]
