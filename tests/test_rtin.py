@@ -141,6 +141,49 @@ def test_children_jusquau_pixel(n):
     assert leaves == 2 * (n - 1) ** 2
 
 
+# --------------------------------------------------------------------------- numérotation
+
+
+def all_levels(n):
+    """Tous les niveaux de l'arbre, en largeur, enfants dans l'ordre de children()."""
+    levels = [list(rtin.roots(n))]
+    while not rtin.is_minimal(levels[-1][0]):
+        levels.append([kid for t in levels[-1] for kid in rtin.children(t)])
+    return levels
+
+
+def test_decode_racines():
+    r0, r1 = rtin.roots(9)
+    assert rtin.decode(2, 9) == r0
+    assert rtin.decode(3, 9) == r1
+    assert isinstance(rtin.decode(2, 9), rtin.Triangle)
+
+
+def test_decode_enfants():
+    # 0b100 = 4 : racine 0, enfant 0 ; 0b111 = 7 : racine 1, enfant 1.
+    r0, r1 = rtin.roots(9)
+    assert rtin.decode(4, 9) == rtin.children(r0)[0]
+    assert rtin.decode(7, 9) == rtin.children(r1)[1]
+    # 0b1101 = 13 : racine 1, enfant 0, puis enfant 1.
+    assert rtin.decode(13, 9) == rtin.children(rtin.children(r1)[0])[1]
+
+
+@pytest.mark.parametrize("n", [3, 5, 9, 17])
+def test_decode_ordre_du_tas(n):
+    """Le parcours en largeur range les triangles dans l'ordre du tas :
+    levels[d][j] a le numéro 2^(d+1) + j, pour tout l'arbre."""
+    for d, level in enumerate(all_levels(n)):
+        assert len(level) == 2 ** (d + 1)
+        for j, t in enumerate(level):
+            assert rtin.decode(2 ** (d + 1) + j, n) == t, f"niveau {d}, triangle {j}"
+
+
+def test_decode_numero_invalide():
+    for bad in (-1, 0, 1):
+        with pytest.raises(ValueError):
+            rtin.decode(bad, 9)
+
+
 # --------------------------------------------------------------------------- passe 1
 
 
@@ -330,3 +373,20 @@ def test_seuil_plus_grand_moins_de_triangles():
     counts = [len(rtin.extract(errors, s)[1]) for s in (0, 0.5, 1, 2, 4, 100)]
     assert counts == sorted(counts, reverse=True)
     assert counts[-1] == 2
+
+
+# --------------------------------------------------------------------------- numba = référence
+
+
+@pytest.mark.parametrize("n", [3, 5, 9, 17, 65])
+@pytest.mark.parametrize("sea_level", [None, 1.0])
+def test_numba_identique_a_la_version_arbre(n, sea_level):
+    """compute_errors / extract (numba, numéros) donnent exactement, au bit près et dans
+    le même ordre, ce que donnent compute_errors_tree / extract_tree (Vertex, Triangle)."""
+    for h in (noise(n) * 3, smooth(n), ilots_dans_les_coins(n)):
+        ref = rtin.compute_errors_tree(h, sea_level)
+        fast = rtin.compute_errors(h, sea_level)
+        assert np.array_equal(ref, fast)
+        for seuil in (0, 1, 20):
+            for a, b in zip(rtin.extract_tree(ref, seuil), rtin.extract(ref, seuil)):
+                assert np.array_equal(a, b)

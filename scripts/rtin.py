@@ -22,11 +22,17 @@ Conventions :
 Deux passes :
     compute_errors(heights)      une seule fois, des plus petits triangles aux plus grands ;
     extract(errors, max_error)   autant de fois qu'on veut (un seuil par LOD).
+
+Deux implémentations, aux résultats identiques (vérifié par les tests) :
+    compute_errors_tree, extract_tree   lisibles, sur Vertex / Triangle : la référence ;
+    compute_errors, extract             compilées par numba, triangles numérotés comme un
+                                        tas binaire (voir decode), sommets en entiers.
 """
 
 from typing import NamedTuple
 
 import numpy as np
+from numba import njit
 
 
 class Vertex(NamedTuple):
@@ -80,8 +86,33 @@ def children(tri: Triangle) -> tuple[Triangle, Triangle]:
     )
 
 
-def compute_errors(heights: np.ndarray, sea_level: float | None = None) -> np.ndarray:
-    """Passe 1 : erreur de chaque milieu d'hypoténuse, max sur tout le sous-arbre.
+# --------------------------------------------------------------------------- numérotation
+# Triangles numérotés comme un tas binaire : racines 2 et 3, enfants de id = 2·id et
+# 2·id + 1. En binaire, id = 1 suivi du chemin depuis la racine : le premier bit après
+# le 1 de tête choisit la racine, chaque bit suivant choisit l'enfant (children()[bit]).
+# Le niveau d va de 2^(d+1) à 2^(d+2) - 1 : parcourir les id à l'envers, c'est parcourir
+# les niveaux du plus fin au plus grossier, sans liste de niveaux.
+
+
+def decode(tri_id: int, n: int) -> Triangle:
+    """Triangle de numéro tri_id (≥ 2) dans une grille de n × n sommets.
+
+    On part de roots(n)[premier bit après le 1 de tête], puis on descend avec
+    children(...)[bit] pour chacun des bits suivants, du plus fort au plus faible.
+    Exemple : 13 = 0b1101 → racine 1, puis enfant 0, puis enfant 1.
+    """
+    if tri_id < 2:
+        raise ValueError(f"numéro de triangle invalide : {tri_id} (les racines sont 2 et 3)")
+    depth = tri_id.bit_length() - 2           # choix après la racine (13 → 2)
+    tri = roots(n)[(tri_id >> depth) & 1]     # bit juste après le 1 de tête
+    for k in range(depth - 1, -1, -1):        # bits suivants, du plus fort au plus faible
+        tri = children(tri)[(tri_id >> k) & 1]
+    return tri
+
+
+def compute_errors_tree(heights: np.ndarray, sea_level: float | None = None) -> np.ndarray:
+    """Passe 1 (version lisible) : erreur de chaque milieu d'hypoténuse, max sur tout
+    le sous-arbre.
 
     heights : (n, n), n = 2^k + 1. Renvoie un tableau float32 (n, n), à 0 aux pixels
     qui ne sont le milieu d'aucune hypoténuse (les coins, par exemple).
@@ -136,8 +167,8 @@ def compute_errors(heights: np.ndarray, sea_level: float | None = None) -> np.nd
     return errors
 
 
-def extract(errors: np.ndarray, max_error: float) -> tuple[np.ndarray, np.ndarray]:
-    """Passe 2 : triangles gardés pour un seuil donné.
+def extract_tree(errors: np.ndarray, max_error: float) -> tuple[np.ndarray, np.ndarray]:
+    """Passe 2 (version lisible) : triangles gardés pour un seuil donné.
 
     Coupe un triangle tant qu'il n'est pas minimal et que errors[milieu] > max_error.
     Renvoie (vertices, triangles) :
@@ -171,3 +202,121 @@ def extract(errors: np.ndarray, max_error: float) -> tuple[np.ndarray, np.ndarra
         descend(root)
 
     return np.array(vertices, np.int64), np.array(triangles, np.int64)
+
+
+# --------------------------------------------------------------------------- version numba
+# Même algorithme, sans objets Python : un triangle est six entiers (aj, ai, bj, bi, cj,
+# ci) et children() devient « (a, b, c) → (c, a, m) si bit = 0, (b, c, m) si bit = 1 ».
+# Pour n = 2^k + 1, l'arbre a 2k + 1 niveaux (0 à 2k, les triangles minimaux au niveau
+# 2k) ; les triangles non minimaux sont ceux des niveaux 0 à 2k - 1, soit les numéros
+# 2 à 2^(2k+1) - 1.
+
+
+@njit(cache=True)
+def _errors_kernel(h, sea_level, use_sea, errors):
+    n = h.shape[0]
+    m = n - 1
+    k2 = 0                                   # 2k : niveau des triangles minimaux
+    while (1 << (k2 // 2)) < m:
+        k2 += 2
+    last_parent = (1 << (k2 + 1)) - 1        # plus grand numéro non minimal (niveau 2k - 1)
+    first_kid_minimal = 1 << k2              # à partir d'ici, les enfants sont minimaux
+    two = np.float32(2.0)
+    for tid in range(last_parent, 1, -1):    # du plus fin au plus grossier
+        # decode(tid) en entiers : profondeur, racine, puis un bit par niveau.
+        depth = 0
+        t = tid
+        while t > 3:
+            t >>= 1
+            depth += 1
+        if t & 1:
+            aj, ai, bj, bi, cj, ci = 0, 0, m, m, 0, m
+        else:
+            aj, ai, bj, bi, cj, ci = m, m, 0, 0, m, 0
+        for s in range(depth - 1, -1, -1):
+            mj, mi = (aj + bj) >> 1, (ai + bi) >> 1
+            if (tid >> s) & 1:
+                aj, ai, bj, bi, cj, ci = bj, bi, cj, ci, mj, mi
+            else:
+                aj, ai, bj, bi, cj, ci = cj, ci, aj, ai, mj, mi
+        mj, mi = (aj + bj) >> 1, (ai + bi) >> 1
+
+        # Mêmes calculs (et même précision, float32) que compute_errors_tree.
+        true_height = h[mj, mi]
+        calculated = (h[aj, ai] + h[bj, bi]) / two
+        err = abs(true_height - calculated)
+        if use_sea and ((true_height > sea_level) != (calculated > sea_level)):
+            err = np.float32(np.inf)
+        if tid < first_kid_minimal:          # enfants non minimaux : (c, a, m) et (b, c, m)
+            e = errors[(cj + aj) >> 1, (ci + ai) >> 1]
+            if e > err:
+                err = e
+            e = errors[(bj + cj) >> 1, (bi + ci) >> 1]
+            if e > err:
+                err = e
+        if err > errors[mj, mi]:
+            errors[mj, mi] = err
+
+
+def compute_errors(heights: np.ndarray, sea_level: float | None = None) -> np.ndarray:
+    """Passe 1 (numba) : mêmes entrées et même résultat que compute_errors_tree."""
+    n = heights.shape[0]
+    check_size(n)
+    if n != heights.shape[1]:
+        raise ValueError(f"grille non carrée : {heights.shape}")
+    h = np.ascontiguousarray(heights, dtype=np.float32)
+    errors = np.zeros((n, n), np.float32)
+    use_sea = sea_level is not None
+    _errors_kernel(h, np.float32(sea_level if use_sea else 0.0), use_sea, errors)
+    return errors
+
+
+@njit(cache=True)
+def _extract_kernel(errors, max_error, fill, index, vertices, triangles):
+    """Descente en profondeur avec une pile de triangles (six entiers chacun), dans le
+    même ordre que extract_tree (racine 0 puis 1, enfant 0 puis 1). fill = False : ne
+    fait que compter les triangles gardés."""
+    n = errors.shape[0]
+    m = n - 1
+    stack = np.empty((128, 6), np.int64)     # profondeur ≤ 2k + 1, largement assez
+    stack[0] = (0, 0, m, m, 0, m)            # racine 1, dépilée en second
+    stack[1] = (m, m, 0, 0, m, 0)            # racine 0
+    top = 2
+    n_tri = 0
+    n_vert = 0
+    while top > 0:
+        top -= 1
+        aj, ai, bj, bi, cj, ci = stack[top]
+        minimal = ((aj + bj) & 1) or ((ai + bi) & 1)
+        if not minimal:
+            mj, mi = (aj + bj) >> 1, (ai + bi) >> 1
+            if errors[mj, mi] > max_error:
+                stack[top] = (bj, bi, cj, ci, mj, mi)       # enfant 1, dépilé en second
+                stack[top + 1] = (cj, ci, aj, ai, mj, mi)   # enfant 0
+                top += 2
+                continue
+        if fill:
+            for v, (pj, pi) in enumerate(((aj, ai), (bj, bi), (cj, ci))):
+                if index[pj, pi] < 0:
+                    index[pj, pi] = n_vert
+                    vertices[n_vert, 0] = pj
+                    vertices[n_vert, 1] = pi
+                    n_vert += 1
+                triangles[n_tri, v] = index[pj, pi]
+        n_tri += 1
+    return n_tri, n_vert
+
+
+def extract(errors: np.ndarray, max_error: float) -> tuple[np.ndarray, np.ndarray]:
+    """Passe 2 (numba) : mêmes sommets et triangles, dans le même ordre, qu'extract_tree.
+
+    Deux descentes : la première compte les triangles, la seconde remplit des tableaux
+    de la bonne taille (au plus T + 2 sommets pour T triangles d'un carré)."""
+    n = errors.shape[0]
+    index = np.full((n, n), -1, np.int64)
+    dummy = np.empty((0, 3), np.int64)
+    n_tri, _ = _extract_kernel(errors, float(max_error), False, index, dummy, dummy)
+    vertices = np.empty((n_tri + 2, 2), np.int64)
+    triangles = np.empty((n_tri, 3), np.int64)
+    _, n_vert = _extract_kernel(errors, float(max_error), True, index, vertices, triangles)
+    return vertices[:n_vert], triangles

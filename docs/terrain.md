@@ -139,9 +139,46 @@ python scripts/rtin_preview.py     # aperçu 2D sur un extrait (mont Ross) → o
 python -m pytest tests -q          # tests de rtin.py
 ```
 
-Sur le MNT 120 m, `--rtin 20` donne 160 343 sommets (30 % de la grille) en 58 s et
-2,8 Go de mémoire (passe 1 en Python pur), pour une surface de terre à 0,5 % de celle
-de la grille. Points à connaître :
+Sur le MNT 120 m, `--rtin 20` donne 160 343 sommets (30 % de la grille) en 3 s et
+0,6 Go, pour une surface de terre à 0,5 % de celle de la grille. Sur le MNT 30 m
+(grille 8193²), 468 008 sommets en 13 s et 3,9 Go : moins de sommets que la grille
+120 m, avec le détail du 30 m là où il compte.
+
+`rtin.py` contient deux implémentations aux résultats identiques (vérifié par les
+tests, au bit près) : `compute_errors_tree` / `extract_tree`, lisibles, sur des
+`Vertex` / `Triangle` (58 s pour la passe 1 au 120 m) ; et `compute_errors` /
+`extract`, compilées par numba, où les triangles sont numérotés comme un tas binaire
+(racines 2 et 3, enfants `2·id` et `2·id + 1`, voir `decode`) : parcourir les numéros
+à l'envers parcourt les niveaux du plus fin au plus grossier, sans liste de niveaux
+(0,6 s au 120 m, 8 s au 30 m).
+
+Gain en nombre de sommets (île entière, `--sea-level 1`, mesuré en décembre 2026).
+Triangles : quads comptés pour deux, polygones de côte pour n − 2. Temps : tout
+`tif_to_usd.py`, écriture de l'USD comprise.
+
+| Maillage            | Sommets   | vs grille du même MNT | vs grille 120 m | Triangles  | Temps |
+|---------------------|----------:|----------------------:|----------------:|-----------:|------:|
+| grille 600 m        |    26 727 |                     — |           4,9 % |     49 524 |       |
+| grille 120 m        |   541 938 |                     — |           100 % |  1 050 692 |   2 s |
+| grille 60 m         | 2 081 764 |                     — |           384 % |  4 091 682 |       |
+| grille 30 m         | 8 132 094 |                     — |         1 501 % | 16 109 140 |       |
+| RTIN 120 m, 5 m     |   333 755 |                61,6 % |          61,6 % |    622 580 |   3 s |
+| RTIN 120 m, 10 m    |   248 037 |                45,8 % |          45,8 % |    453 647 |   3 s |
+| RTIN 120 m, 20 m    |   160 343 |                29,6 % |          29,6 % |    280 632 |   3 s |
+| RTIN 120 m, 50 m    |    89 787 |                16,6 % |          16,6 % |    140 772 |   2 s |
+| RTIN 120 m, 100 m   |    71 040 |                13,1 % |          13,1 % |    103 438 |   2 s |
+| RTIN 30 m, 5 m      | 1 455 142 |                17,9 % |           269 % |  2 728 758 |  13 s |
+| RTIN 30 m, 10 m     |   774 580 |                 9,5 % |           143 % |  1 373 772 |  12 s |
+| RTIN 30 m, 20 m     |   468 008 |                 5,8 % |          86,4 % |    762 247 |  11 s |
+| RTIN 30 m, 50 m     |   334 561 |                 4,1 % |          61,7 % |    495 701 |  12 s |
+| RTIN 30 m, 100 m    |   309 133 |                 3,8 % |          57,0 % |    444 870 |  11 s |
+
+Aux grands seuils, le nombre de sommets plafonne : c'est la **côte** qui domine, car
+la règle terre / mer la garde à pleine résolution (environ 38 000 sommets de côte au
+120 m et 172 000 au 30 m, quel que soit le seuil). Un lissage ou une simplification du
+trait de côte réduirait encore ces maillages.
+
+Points à connaître :
 
 - le seuil n'est **pas une borne stricte** : l'erreur réelle atteint ~1,7 × SEUIL sur
   le MNT (mesuré par `rtin_preview.py`) ;
