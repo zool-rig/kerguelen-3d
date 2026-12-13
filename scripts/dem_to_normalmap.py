@@ -12,7 +12,7 @@ Usage :
     python scripts/dem_to_normalmap.py \
         data/processed/kerguelen_local_30.tif \
         data/processed/kerguelen_local_30.tif \
-        output/kerguelen_normal_30_lod30_rtin20.png --mesh output/terrain_lod30_rtin20.usdc
+        output/kerguelen_normal_30_lod30_rtin20_c60.png --mesh output/terrain_lod30_rtin20_c60.usdc
 
 Dépendances : rasterio, numpy (déjà installées pour tif_to_usd.py) ; usd-core et numba
 pour --mesh.

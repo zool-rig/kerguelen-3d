@@ -110,7 +110,8 @@ def decode(tri_id: int, n: int) -> Triangle:
     return tri
 
 
-def compute_errors_tree(heights: np.ndarray, sea_level: float | None = None) -> np.ndarray:
+def compute_errors_tree(heights: np.ndarray, sea_level: float | None = None,
+                        coast_px: int = 1) -> np.ndarray:
     """Passe 1 (version lisible) : erreur de chaque milieu d'hypoténuse, max sur tout
     le sous-arbre.
 
@@ -122,6 +123,12 @@ def compute_errors_tree(heights: np.ndarray, sea_level: float | None = None) -> 
     triangle dont les coins sont sur la côte (quelques mètres) recouvre la mer qu'il
     enjambe, puisque l'erreur verticale reste sous le seuil : 567 km² de mer couverts
     au seuil 20 m sur le MNT 120 m, contre ~2 km² avec cette règle (+27 % de triangles).
+
+    coast_px : la règle terre / mer ne coupe que les triangles dont l'hypoténuse s'étend
+    sur plus de coast_px pixels (1 : côte au pixel près). Au-delà de 1, la côte est
+    décrite avec un pas de ~coast_px pixels : beaucoup moins de sommets (au 30 m,
+    seuil 20 m : 468 008 sommets à 1 px, 324 010 à 2 px, 261 606 à 4 px), au prix
+    d'erreurs terre / mer à cette échelle.
 
     Les triangles sont traités niveau par niveau, du plus fin au plus grossier. Un
     parcours récursif postfixe ne suffirait pas : un parent lirait l'erreur au milieu
@@ -153,10 +160,11 @@ def compute_errors_tree(heights: np.ndarray, sea_level: float | None = None) -> 
             true_height = heights[m]
             calculated_height = (heights[tri.a] + heights[tri.b]) / 2
             error = abs(true_height - calculated_height)
-            if sea_level is not None and (
+            extent = max(abs(tri.a.j - tri.b.j), abs(tri.a.i - tri.b.i))
+            if sea_level is not None and extent > coast_px and (
                 (true_height > sea_level) != (calculated_height > sea_level)
             ):
-                error = np.inf  # terre affichée sur la mer (ou l'inverse) : toujours couper
+                error = np.inf  # terre affichée sur la mer (ou l'inverse) : couper
             for child in children(tri):
                 if is_minimal(child):
                     continue
@@ -213,7 +221,7 @@ def extract_tree(errors: np.ndarray, max_error: float) -> tuple[np.ndarray, np.n
 
 
 @njit(cache=True)
-def _errors_kernel(h, sea_level, use_sea, errors):
+def _errors_kernel(h, sea_level, use_sea, coast_px, errors):
     n = h.shape[0]
     m = n - 1
     k2 = 0                                   # 2k : niveau des triangles minimaux
@@ -245,7 +253,8 @@ def _errors_kernel(h, sea_level, use_sea, errors):
         true_height = h[mj, mi]
         calculated = (h[aj, ai] + h[bj, bi]) / two
         err = abs(true_height - calculated)
-        if use_sea and ((true_height > sea_level) != (calculated > sea_level)):
+        extent = max(abs(aj - bj), abs(ai - bi))
+        if use_sea and extent > coast_px and ((true_height > sea_level) != (calculated > sea_level)):
             err = np.float32(np.inf)
         if tid < first_kid_minimal:          # enfants non minimaux : (c, a, m) et (b, c, m)
             e = errors[(cj + aj) >> 1, (ci + ai) >> 1]
@@ -258,7 +267,8 @@ def _errors_kernel(h, sea_level, use_sea, errors):
             errors[mj, mi] = err
 
 
-def compute_errors(heights: np.ndarray, sea_level: float | None = None) -> np.ndarray:
+def compute_errors(heights: np.ndarray, sea_level: float | None = None,
+                   coast_px: int = 1) -> np.ndarray:
     """Passe 1 (numba) : mêmes entrées et même résultat que compute_errors_tree."""
     n = heights.shape[0]
     check_size(n)
@@ -267,7 +277,7 @@ def compute_errors(heights: np.ndarray, sea_level: float | None = None) -> np.nd
     h = np.ascontiguousarray(heights, dtype=np.float32)
     errors = np.zeros((n, n), np.float32)
     use_sea = sea_level is not None
-    _errors_kernel(h, np.float32(sea_level if use_sea else 0.0), use_sea, errors)
+    _errors_kernel(h, np.float32(sea_level if use_sea else 0.0), use_sea, int(coast_px), errors)
     return errors
 
 

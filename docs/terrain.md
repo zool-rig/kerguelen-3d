@@ -34,24 +34,26 @@ déjà reprojeté (sinon on rééchantillonne deux fois).
 ```bash
 scripts/build_lods.sh            # LOD 30, 60, 120, 600 m (~1 min 30, 3,8 Go de RAM max)
 scripts/build_lods.sh 60 600     # seulement certains LOD ; -f pour tout recalculer
-RTIN="30:20 120:20" scripts/build_lods.sh   # maillages RTIN (défaut 30:20 ; RTIN= : aucun)
+RTIN="30:20:60 120:20" scripts/build_lods.sh   # maillages RTIN N:S[:C] (défaut 30:20:60 ; RTIN= : aucun)
 ```
 
 Pour chaque résolution N, `build_lods.sh` reprojette le MNT depuis le `.vrt`
 (`kerguelen_local_N.tif`), construit le maillage (`tif_to_usd.py` →
-`output/terrain_lodN.usdc`) et sa normal map (étape 4). Pour chaque couple N:S de
-`RTIN` (défaut `30:20`), il construit aussi le maillage adaptatif
-`output/terrain_lodN_rtinS.usdc` (`tif_to_usd.py --rtin S`, voir plus bas), variant
-`lodN_rtinS`, et sa normal map (`dem_to_normalmap.py --mesh`, étape 4). Il écrit enfin la racine `output/kerguelen.usda`
+`output/terrain_lodN.usdc`) et sa normal map (étape 4). Pour chaque N:S[:C] de
+`RTIN` (défaut `30:20:60`), il construit aussi le maillage adaptatif du MNT N m au
+seuil S m, côte au pas de C m (`tif_to_usd.py --rtin S --rtin-coast C`, voir plus bas) :
+`output/terrain_lodN_rtinS_cC.usdc`, variant `lodN_rtinS_cC` (sans C : côte au pixel
+près, `lodN_rtinS`), et sa normal map (`dem_to_normalmap.py --mesh`, étape 4). Il écrit enfin la racine `output/kerguelen.usda`
 (`assemble_usd.py`) :
 
 ```
 /Kerguelen                 defaultPrim
-  variantSet lod      = lod30 | lod60 | lod120 (défaut) | lod600 | lod30_rtin20
+  variantSet lod      = lod30 | lod60 | lod120 (défaut) | lod600 | lod30_rtin20_c60
   variantSet textures = tex30m (défaut) | tex10m | tex7m5    (selon les fichiers présents)
   Terrain                  payload @./terrain_<variant>.usdc@</Kerguelen/terrain> (variant lod)
     kerguelen:resolution   N
     kerguelen:rtinMaxError S (variants RTIN)
+    kerguelen:rtinCoast    C (variants RTIN _cC)
     material:binding       → Looks/Terrain
   Looks/Terrain            Material UsdPreviewSurface (voir ci-dessous)
   Names                    référence @./kerguelen_names.usda@ (étape 8), si le fichier existe
@@ -192,8 +194,30 @@ Points à connaître :
 - la **normal map** d'un RTIN est calculée sur ses propres triangles
   (`dem_to_normalmap.py --mesh`, étape 4) : celle d'une grille ne convient pas, les
   normales interpolées diffèrent sur les grands triangles ;
-- variants `lodN_rtinS` dans `kerguelen.usda` (`build_lods.sh`, variable `RTIN`),
-  avec leur normal map ; dans Blender : `build_scene.py -- --lod 30_rtin20`.
+- variants `lodN_rtinS_cC` dans `kerguelen.usda` (`build_lods.sh`, variable `RTIN`),
+  avec leur normal map ; dans Blender : `build_scene.py -- --lod 30_rtin20_c60`.
+
+### Pas de la côte (`--rtin-coast`)
+
+La règle terre / mer garde la côte au pixel près : au 30 m, plus de 200 000 sommets
+pour le seul littoral. `--rtin-coast C` (paramètre `coast_px` de `compute_errors`) ne
+force la coupe que des triangles plus grands que C mètres : la côte est décrite avec
+un pas de ~C, et les erreurs terre / mer restent dans une bande de cette largeur le
+long du littoral. Au 30 m, seuil 20 m (erreurs comptées pixel par pixel contre le MNT
+30 m ; les grilles sont données pour comparer) :
+
+| Maillage                     | Sommets   | Mer couverte | Terre perdue |
+|------------------------------|----------:|-------------:|-------------:|
+| RTIN, côte 30 m (au pixel)   |   468 008 |      1,5 km² |      0,1 km² |
+| **RTIN, côte 60 m** (défaut) | **324 010** |     45 km² |      3,5 km² |
+| RTIN, côte 120 m             |   261 606 |       123 km² |      7,4 km² |
+| RTIN, côte 240 m             |   241 515 |       237 km² |       12 km² |
+| RTIN, côte 480 m             |   237 339 |       340 km² |       18 km² |
+| grille 60 m                  | 2 081 764 |       103 km² |      2,4 km² |
+| grille 120 m                 |   541 938 |       246 km² |      3,6 km² |
+
+À 60 m, la côte est plus fidèle que celle de la grille 60 m, pour 6 fois moins de
+sommets que la grille 120 m. Au-delà de 120 m, le gain en sommets devient négligeable.
 
 ## 4. Normal map
 
@@ -227,7 +251,7 @@ python scripts/dem_to_normalmap.py \
   maillage USD, interpolée en barycentrique sur ses triangles (rastérisation numba ;
   polygones de côte en éventail), comme au rendu. Vérifié : sur le maillage grille du
   LOD 120, `--mesh` redonne la normal map bilinéaire à 0,16° près (médiane ; écarts dus
-  à la découpe des quads en triangles). Sur `lod30_rtin20`, un rendu Storm
+  à la découpe des quads en triangles). Sur `lod30_rtin20` (côte au pixel), un rendu Storm
   (`usdrecord`, 10 × 10 km autour du mont Ross, lumière rasante) s'écarte de la grille
   30 m de 0,0148 sans normal map et de 0,0016 avec (luminance moyenne, échelle 0–1) :
   le détail perdu sur les grands triangles revient.
@@ -235,6 +259,6 @@ python scripts/dem_to_normalmap.py \
 ```bash
 python scripts/dem_to_normalmap.py \
   data/processed/kerguelen_local_30.tif data/processed/kerguelen_local_30.tif \
-  output/kerguelen_normal_30_lod30_rtin20.png --mesh output/terrain_lod30_rtin20.usdc
+  output/kerguelen_normal_30_lod30_rtin20_c60.png --mesh output/terrain_lod30_rtin20_c60.usdc
 ```
 - Dans Blender, charger l'image en *Non-Color*. Environ 25 s et 3 Go de RAM.

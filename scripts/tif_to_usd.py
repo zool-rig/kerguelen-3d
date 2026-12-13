@@ -63,13 +63,14 @@ def pad_for_rtin(heights, valid):
     return h, v
 
 
-def rtin_faces(heights, valid, max_error, sea_level):
+def rtin_faces(heights, valid, max_error, sea_level, coast_px=1):
     """Triangles RTIN en anneaux d'indices de grille (k = j * n + i), et la grille complétée."""
     grid_h, grid_valid = pad_for_rtin(heights, valid)
     n = grid_h.shape[0]
     t = time.perf_counter()
     # sea_level : on coupe toujours là où la terre deviendrait mer (ou l'inverse).
-    errors = rtin.compute_errors(np.where(grid_valid, grid_h, 0).astype(np.float32), sea_level)
+    errors = rtin.compute_errors(np.where(grid_valid, grid_h, 0).astype(np.float32), sea_level,
+                                 coast_px)
     vertices, triangles = rtin.extract(errors, max_error)
     print(f"RTIN : grille {n} x {n}, seuil {max_error:g} m, {len(triangles):_} triangles "
           f"avant découpage de la côte ({time.perf_counter() - t:.0f} s)".replace("_", " "))
@@ -77,7 +78,7 @@ def rtin_faces(heights, valid, max_error, sea_level):
     return flat[triangles], grid_h, grid_valid
 
 
-def build_mesh(heights, valid, transform, sea_level, exag, step, rtin_error=None):
+def build_mesh(heights, valid, transform, sea_level, exag, step, rtin_error=None, rtin_coast=None):
     """Construit points, faceVertexCounts, faceVertexIndices et UVs."""
     if step > 1:
         heights = heights[::step, ::step]
@@ -91,7 +92,10 @@ def build_mesh(heights, valid, transform, sea_level, exag, step, rtin_error=None
     if rtin_error is None:
         grid_h, grid_valid = heights, valid
     else:
-        rings, grid_h, grid_valid = rtin_faces(heights, valid, rtin_error, sea_level)
+        # Tolérance de côte en pixels : la règle terre / mer ne coupe que les triangles
+        # plus grands (1 pixel = côte au pixel près).
+        coast_px = max(1, round(rtin_coast / (transform.a * step))) if rtin_coast else 1
+        rings, grid_h, grid_valid = rtin_faces(heights, valid, rtin_error, sea_level, coast_px)
     gcols = grid_h.shape[1]
     n_grid = grid_h.size
     flat_h = grid_h.ravel()
@@ -284,6 +288,9 @@ def main():
     parser.add_argument("--rtin", type=float, metavar="SEUIL",
                         help="maillage adaptatif RTIN : erreur verticale visée en mètres "
                              "(l'erreur réelle peut atteindre ~1,7 × SEUIL), au lieu de la grille")
+    parser.add_argument("--rtin-coast", type=float, metavar="M",
+                        help="avec --rtin : pas de la côte en mètres (défaut : 1 pixel). La règle "
+                             "terre / mer ne force la coupe que des triangles plus grands que M")
     parser.add_argument("--name", default="Kerguelen", help="nom du prim racine")
     parser.add_argument("--udim", type=int, nargs="*", default=[3, 4], metavar="F",
                         help="facteurs UDIM : primvars st_xF = st × F (défaut 3 4 ; aucun : --udim)")
@@ -294,7 +301,8 @@ def main():
           f"pixel de {transform.a:g} m, altitude max {np.nanmax(np.where(valid, heights, np.nan)):.0f} m")
  
     points, counts, indices, uvs, normals = build_mesh(
-        heights, valid, transform, args.sea_level, args.exag, max(args.step, 1), args.rtin
+        heights, valid, transform, args.sea_level, args.exag, max(args.step, 1), args.rtin,
+        args.rtin_coast,
     )
     lo, hi = write_usd(args.output, points, counts, indices, uvs, normals, args.name, args.udim)
  

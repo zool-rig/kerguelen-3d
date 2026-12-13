@@ -379,14 +379,26 @@ def test_seuil_plus_grand_moins_de_triangles():
 
 
 @pytest.mark.parametrize("n", [3, 5, 9, 17, 65])
-@pytest.mark.parametrize("sea_level", [None, 1.0])
-def test_numba_identique_a_la_version_arbre(n, sea_level):
+@pytest.mark.parametrize("sea_level,coast_px", [(None, 1), (1.0, 1), (1.0, 4)])
+def test_numba_identique_a_la_version_arbre(n, sea_level, coast_px):
     """compute_errors / extract (numba, numéros) donnent exactement, au bit près et dans
     le même ordre, ce que donnent compute_errors_tree / extract_tree (Vertex, Triangle)."""
     for h in (noise(n) * 3, smooth(n), ilots_dans_les_coins(n)):
-        ref = rtin.compute_errors_tree(h, sea_level)
-        fast = rtin.compute_errors(h, sea_level)
+        ref = rtin.compute_errors_tree(h, sea_level, coast_px)
+        fast = rtin.compute_errors(h, sea_level, coast_px)
         assert np.array_equal(ref, fast)
         for seuil in (0, 1, 20):
             for a, b in zip(rtin.extract_tree(ref, seuil), rtin.extract(ref, seuil)):
                 assert np.array_equal(a, b)
+
+
+def test_tolerance_de_cote():
+    """coast_px : la règle terre / mer ne coupe que les triangles plus grands. Une côte
+    plus grossière donne moins de triangles ; les îlots d'un pixel dans les coins
+    (plus petits que la tolérance) peuvent alors disparaître sous la mer."""
+    h = ilots_dans_les_coins(17)
+    counts = [len(rtin.extract(rtin.compute_errors(h, 1.0, c), 20)[1]) for c in (1, 2, 4, 8, 16)]
+    assert counts == sorted(counts, reverse=True)
+    assert counts[0] > counts[-1]
+    # Tolérance 1 pixel = règle d'origine (côte au pixel près).
+    assert np.array_equal(rtin.compute_errors(h, 1.0), rtin.compute_errors(h, 1.0, 1))

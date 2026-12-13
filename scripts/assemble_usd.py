@@ -2,11 +2,12 @@
 """Écrit le fichier USD racine output/kerguelen.usda : terrain en LOD et son matériau.
 
     /Kerguelen                   Xform, defaultPrim
-      variantSet lod      = lod30 | lod60 | lod120 (défaut) | lod600 | lod30_rtin20 …
+      variantSet lod      = lod30 | lod60 | lod120 (défaut) | lod600 | lod30_rtin20_c60 …
       variantSet textures = tex30m (défaut) | tex10m | tex7m5   (selon les fichiers présents)
       Terrain                    maillage : payload vers terrain_<variant>.usdc (variant lod)
         kerguelen:resolution     résolution du MNT du maillage, en m
-        kerguelen:rtinMaxError   seuil RTIN en m (variants lodN_rtinS seulement)
+        kerguelen:rtinMaxError   seuil RTIN en m (variants RTIN seulement)
+        kerguelen:rtinCoast      pas de la côte en m (variants lodN_rtinS_cC)
         material:binding         → Looks/Terrain
       Looks/Terrain              Material
         Surface                  UsdPreviewSurface
@@ -25,10 +26,10 @@ Pourquoi un variantSet et des payloads :
 
 Chaque terrain_lodN.usdc vient de tif_to_usd.py (/Kerguelen/terrain) : le payload vise
 ce prim directement, pour que le maillage arrive en /Kerguelen/Terrain sans Xform
-intermédiaire. Les maillages adaptatifs terrain_lodN_rtinS.usdc (tif_to_usd.py
---rtin S sur le MNT N m, voir build_lods.sh) donnent les variants lodN_rtinS ; leur
-normal map (kerguelen_normal_30_lodN_rtinS.png) est calculée par dem_to_normalmap.py
---mesh sur leurs propres triangles.
+intermédiaire. Les maillages adaptatifs terrain_lodN_rtinS[_cC].usdc (tif_to_usd.py
+--rtin S [--rtin-coast C] sur le MNT N m, voir build_lods.sh) donnent les variants
+lodN_rtinS[_cC] ; leur normal map (kerguelen_normal_30_<variant>.png) est calculée par
+dem_to_normalmap.py --mesh sur leurs propres triangles.
 
 Le matériau est commun ; chaque variant n'ajoute que ce qui dépend de lui :
     - lod : la normal map, propre au maillage (elle encode l'écart entre le relief 30 m
@@ -75,17 +76,18 @@ TEXTURES = {
 
 
 def find_lods():
-    """{nom du variant: (résolution en m, seuil RTIN ou None, fichier)} : les grilles
-    du plus fin au plus grossier, puis les RTIN (terrain_lodN_rtinS.usdc)."""
+    """{nom du variant: (résolution en m, seuil RTIN ou None, pas de côte ou None,
+    fichier)} : les grilles du plus fin au plus grossier, puis les RTIN
+    (terrain_lodN_rtinS[_cC].usdc)."""
     found = []
     for p in OUTPUT.glob("terrain_lod*.usdc"):
-        m = re.fullmatch(r"terrain_lod(\d+)(?:_rtin(\d+(?:\.\d+)?))?\.usdc", p.name)
+        m = re.fullmatch(r"terrain_lod(\d+)(?:_rtin(\d+(?:\.\d+)?)(?:_c(\d+))?)?\.usdc", p.name)
         if m:
-            res, rtin = int(m.group(1)), m.group(2)
+            res, rtin, coast = int(m.group(1)), m.group(2), m.group(3)
             found.append((rtin is not None, res, float(rtin) if rtin else 0.0,
-                          p.stem.removeprefix("terrain_"), p))
-    return {name: (res, thr if is_rtin else None, p)
-            for is_rtin, res, thr, name, p in sorted(found)}
+                          float(coast) if coast else 0.0, p.stem.removeprefix("terrain_"), p))
+    return {name: (res, thr if is_rtin else None, coast or None, p)
+            for is_rtin, res, thr, coast, name, p in sorted(found)}
 
 
 def available(rel, factor):
@@ -196,7 +198,7 @@ def main():
     UsdShade.MaterialBindingAPI.Apply(terrain).Bind(UsdShade.Material.Get(stage, MAT))
 
     vset = root.GetVariantSets().AddVariantSet("lod")
-    for name, (res, rtin, path) in lods.items():
+    for name, (res, rtin, coast, path) in lods.items():
         vset.AddVariant(name)
         vset.SetVariantSelection(name)
         with vset.GetVariantEditContext():
@@ -206,6 +208,9 @@ def main():
             if rtin is not None:
                 terrain.CreateAttribute("kerguelen:rtinMaxError", Sdf.ValueTypeNames.Float,
                                         custom=True).Set(rtin)
+            if coast is not None:
+                terrain.CreateAttribute("kerguelen:rtinCoast", Sdf.ValueTypeNames.Float,
+                                        custom=True).Set(coast)
             normal = f"kerguelen_normal_30_{name}.png"
             if (OUTPUT / normal).exists():
                 add_normal_map(stage, surface, reader, normal)
@@ -224,7 +229,7 @@ def main():
     else:
         print("  (pas de toponymes : lancer names_to_usd.py puis relancer assemble_usd.py)")
 
-    grids = [name for name, (_, rtin, _) in lods.items() if rtin is None] or list(lods)
+    grids = [name for name, (_, rtin, _, _) in lods.items() if rtin is None] or list(lods)
     lod = args.lod if args.lod in lods else grids[len(grids) // 2]
     tex = args.textures if args.textures in textures else next(iter(textures), None)
     vset.SetVariantSelection(lod)

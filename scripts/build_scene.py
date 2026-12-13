@@ -70,7 +70,7 @@ def parse_args():
     ap.add_argument("blend", nargs="?", help="fichier .blend à écrire")
     ap.add_argument("--lod", default="120", metavar="N",
                     help="maillage : variant lodN (défaut 120), ou N_rtinS pour un RTIN "
-                         "(ex. 30_rtin20)")
+                         "(ex. 30_rtin20_c60)")
     ap.add_argument("--textures", default="tex30m",
                     help="variant textures : tex30m (défaut), tex10m, tex7m5")
     ap.add_argument("--udim", type=int, choices=sorted(UDIM_ALIASES),
