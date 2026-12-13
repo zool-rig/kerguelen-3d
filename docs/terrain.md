@@ -251,10 +251,17 @@ python scripts/dem_to_normalmap.py \
   maillage USD, interpolée en barycentrique sur ses triangles (rastérisation numba ;
   polygones de côte en éventail), comme au rendu. Vérifié : sur le maillage grille du
   LOD 120, `--mesh` redonne la normal map bilinéaire à 0,16° près (médiane ; écarts dus
-  à la découpe des quads en triangles). Sur `lod30_rtin20` (côte au pixel), un rendu Storm
-  (`usdrecord`, 10 × 10 km autour du mont Ross, lumière rasante) s'écarte de la grille
-  30 m de 0,0148 sans normal map et de 0,0016 avec (luminance moyenne, échelle 0–1) :
-  le détail perdu sur les grands triangles revient.
+  à la découpe des quads en triangles). Sur `lod30_rtin20_c60`, des rendus Storm
+  (`usdrecord`, vues de 10 × 10 km, lumière rasante du nord-ouest) s'écartent de la
+  grille 30 m de (luminance moyenne, échelle 0–1) :
+
+  | Zone                             | sans normal map | avec normal map |
+  |----------------------------------|----------------:|----------------:|
+  | mont Ross (intérieur, glaciers)  |          0,0149 |          0,0016 |
+  | Port-aux-Français (côte)         |          0,0018 |          0,0008 |
+
+  Le détail perdu sur les grands triangles revient ; le contour de la côte au pas de
+  60 m reste pratiquement celui de la grille 30 m.
 
 ```bash
 python scripts/dem_to_normalmap.py \
