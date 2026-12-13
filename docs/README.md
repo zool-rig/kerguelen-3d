@@ -10,7 +10,7 @@ précédentes. L'ordre dans lequel les scripts se lancent est un autre sujet (vo
 | [02-maillage.md](02-maillage.md) | Comment le MNT devient un maillage ? | sommets et UV, découpe de la côte, LOD |
 | [03-rtin.md](03-rtin.md) | Comment simplifier sans perdre le relief ? | triangles coupés en deux, erreur, passes 1 et 2, côte, gains |
 | [04-normal-map.md](04-normal-map.md) | Comment remettre le détail perdu ? | principe, espace tangent, une map par maillage, RTIN (`--mesh`) |
-| [05-textures.md](05-textures.md) | Comment colorer l'île ? | couches dérivées, splat map, albedo, UDIM, calibrage sur MODIS |
+| [05-textures.md](05-textures.md) | Comment colorer l'île ? | couches dérivées, règles, splat map, albedo, calage (neige, MODIS), UDIM |
 | [06-osm.md](06-osm.md) | Où sont les noms, glaciers et lacs ? | OpenStreetMap : toponymes, glaciers, lacs, noms dans l'USD |
 | [07-usd.md](07-usd.md) | Comment tout est rangé dans l'USD ? | racine, variants, payloads, matériau *(à réécrire)* |
 | [08-blender.md](08-blender.md) | Comment s'en servir dans Blender ? | scène Blender reconstruite par script |

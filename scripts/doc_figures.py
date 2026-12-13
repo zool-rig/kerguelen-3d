@@ -1036,6 +1036,436 @@ def fig_nm_cartes():
     return fig
 
 
+# --- page 05-textures.md --------------------------------------------------
+
+TEX_ZONE = (-27000.0, 17000.0)      # nord-est de la calotte Cook : les 5 surfaces
+TEX_SIZE = 12000
+DERIVED = PROC / "derived"
+# couleurs d'aperçu des classes (pas celles de l'albedo : distinctes et lisibles)
+CLASS_COLORS = {"neige / glace": "#f4f6f8", "roche": "#6b6660", "éboulis": "#c7a46b",
+                "végétation": "#6f9a4a", "lacs": "#2f78c4"}
+
+
+def _png_window(path, win, band=None):
+    """Fenêtre d'un PNG sur la grille 30 m (non géoréférencé), en 0–1."""
+    import warnings
+    warnings.simplefilter("ignore", rasterio.errors.NotGeoreferencedWarning)
+    with rasterio.open(path) as src:
+        scale = 65535.0 if src.dtypes[0] == "uint16" else 255.0
+        if band is None:
+            a = src.read(window=Window(*win) if win else None)
+        else:
+            a = src.read(band, window=Window(*win) if win else None)[None]
+    return np.moveaxis(a.astype(np.float64) / scale, 0, -1)
+
+
+def _splat_classes(win=None, decimate=1):
+    """Poids (neige, roche, éboulis, végétation, eau) : tableau (rows, cols, 5)."""
+    s = _png_window(ROOT / "output" / "kerguelen_splat_30.png", win)
+    w = _png_window(ROOT / "output" / "kerguelen_water_30.png", win)
+    a = np.concatenate([s, w], axis=-1)
+    return a[::decimate, ::decimate]
+
+
+def _classes_rgb(weights):
+    cols = np.array([matplotlib.colors.to_rgb(c) for c in CLASS_COLORS.values()])
+    rgb = weights @ cols
+    sea = weights.sum(axis=-1) < 0.5
+    rgb[sea] = matplotlib.colors.to_rgb(SEA)
+    return np.clip(rgb, 0, 1)
+
+
+def _class_legend(fig, loc="outside lower center"):
+    from matplotlib.patches import Patch
+    fig.legend(handles=[Patch(fc=c, ec="#999999", lw=0.5, label=n)
+                        for n, c in CLASS_COLORS.items()],
+               loc=loc, ncol=5, frameon=False, fontsize=8.5)
+
+
+@figure("textures", "tex_apercu")
+def fig_tex_apercu():
+    """L'île entière : classes de la splat map et albedo."""
+    dec = 4
+    weights = _splat_classes(decimate=dec)
+    albedo = _png_window(ROOT / "output" / "kerguelen_albedo_30.png", None)[::dec, ::dec, :3]
+    land = weights.sum(axis=-1) > 0.5
+    albedo = albedo.copy()
+    albedo[~land] = matplotlib.colors.to_rgb(SEA)
+    ext = [e / 1000 for e in (EXTENT[0], EXTENT[2], EXTENT[1], EXTENT[3])]
+    fig, axs = plt.subplots(1, 2, figsize=(11, 6.2), layout="constrained")
+    axs[0].imshow(_classes_rgb(weights), extent=ext, interpolation="bilinear")
+    axs[0].set_title("splat map : part de chaque surface")
+    axs[1].imshow(albedo, extent=ext, interpolation="bilinear")
+    axs[1].set_title("albedo : la couleur qui en découle")
+    x, y = TEX_ZONE
+    h = TEX_SIZE / 2000
+    for ax in axs:
+        ax.add_patch(plt.Rectangle((x / 1000 - h, y / 1000 - h), 2 * h, 2 * h,
+                                   fill=False, ec=RED, lw=1.2))
+        bare(ax)
+    scalebar(axs[0], 20, -80, -78)
+    _class_legend(fig)
+    return fig
+
+
+@figure("textures", "tex_couches")
+def fig_tex_couches():
+    """Les couches dérivées du MNT sur un carré de 12 km."""
+    win = window_m(*TEX_ZONE, TEX_SIZE, 30)
+    ext = km_extent(win, 30)
+    z = read_dem(PROC / "kerguelen_local_30.tif", window=win)
+    sea = ~(z > 1)
+
+    def layer(name):
+        a = read_dem(DERIVED / f"{name}.tif", window=win)
+        a[sea] = np.nan
+        return a
+
+    panels = [
+        ("altitude (m)", z, "Greys_r", 0, 900),
+        ("pente (°)", layer("slope"), "Oranges", 0, 45),
+        ("northness : versants au nord (+1, au soleil) / au sud (−1)",
+         layer("northness"), "RdBu_r", -0.8, 0.8),
+        ("TPI 300 m : crêtes (+) / creux (−), en m", layer("tpi_300"), "PuOr_r", -60, 60),
+        ("eastness : versants à l'est (+1) / à l'ouest (−1, au vent)",
+         layer("eastness"), "RdBu_r", -0.8, 0.8),
+        ("lacs : 8 voisins à la même altitude", layer("lakes"), "Blues", 0, 1.3),
+    ]
+    fig, axs = plt.subplots(2, 3, figsize=(11, 8), layout="constrained")
+    for ax, (title, a, cmap, lo, hi) in zip(axs.ravel(), panels):
+        a = np.where(np.isnan(z), np.nan, a)
+        cm = plt.get_cmap(cmap).copy()
+        cm.set_bad(SEA)
+        im = ax.imshow(np.ma.masked_invalid(np.where(sea, np.nan, a)), cmap=cm,
+                       vmin=lo, vmax=hi, extent=ext, interpolation="bilinear")
+        ax.set_title(title, fontsize=8.5)
+        bare(ax)
+        if "lacs" not in title:
+            cb = fig.colorbar(im, ax=ax, shrink=0.75, pad=0.02)
+            cb.ax.tick_params(labelsize=7)
+            cb.outline.set_visible(False)
+    scalebar(axs[0, 0], 2, ext[0] + 0.4, ext[2] + 0.4, color="white")
+    return fig
+
+
+@figure("textures", "tex_regle", fmt="png")
+def fig_tex_regle():
+    """Anatomie d'une règle : neige = smoothstep(altitude) × smoothstep(pente)."""
+    import splat
+    p = splat.PARAMS
+    fig, axs = plt.subplots(1, 3, figsize=(11, 3.2), layout="constrained",
+                            width_ratios=[1.2, 1, 0.25])
+    z = np.linspace(300, 1100, 400)
+    for north, col, name in ((-1, BLUE, "versant au sud (ombre)"),
+                             (0, TEXT, "terrain plat"),
+                             (1, ORANGE, "versant au nord (soleil)")):
+        line = p["SNOW_LINE"] + 100 * north
+        axs[0].plot(z, splat.smoothstep(line - 100, line + 100, z), color=col, lw=2,
+                    label=name)
+    axs[0].axvline(p["SNOW_LINE"], color="#bbbbbb", lw=0.8, ls="--")
+    axs[0].text(p["SNOW_LINE"] + 8, 0.04, f"SNOW_LINE = {p['SNOW_LINE']} m",
+                fontsize=8, color=MUTED)
+    axs[0].set_xlabel("altitude (m), au centre de l'île (x = 0)")
+    axs[0].set_title("facteur altitude : smoothstep(limite − 100, limite + 100, z)",
+                     loc="left", fontsize=9)
+    axs[0].legend(frameon=False, fontsize=8, loc="center right")
+    sl = np.linspace(0, 70, 300)
+    axs[1].plot(sl, splat.smoothstep(55, 40, sl), color=TEXT, lw=2)
+    axs[1].set_xlabel("pente (°)")
+    axs[1].set_title("facteur pente : smoothstep(55, 40, pente)", loc="left", fontsize=9)
+    for ax in axs[:2]:
+        ax.set_ylim(-0.05, 1.08)
+        ax.set_yticks([0, 0.5, 1])
+        for s in ("top", "right"):
+            ax.spines[s].set_visible(False)
+        ax.grid(axis="y", color="#eeeeee")
+    axs[2].axis("off")
+    axs[2].text(0, 0.5, "neige =\nfacteur altitude\n× facteur pente\n\n"
+                "× = « ET »\nmax = « OU »", fontsize=9.5, color=TEXT, va="center")
+    return fig
+
+
+@figure("textures", "tex_canaux")
+def fig_tex_canaux():
+    """Les 4 canaux de la splat map, le masque d'eau et l'albedo sur un carré de 12 km."""
+    win = window_m(*TEX_ZONE, TEX_SIZE, 30)
+    ext = km_extent(win, 30)
+    w = _splat_classes(win)
+    albedo = _png_window(ROOT / "output" / "kerguelen_albedo_30.png", win)[..., :3].copy()
+    land = w.sum(axis=-1) > 0.5
+    albedo[~land] = matplotlib.colors.to_rgb(SEA)
+    names = ["R : neige / glace", "G : roche", "B : éboulis, désert de froid",
+             "A : végétation", "masque d'eau (lacs)"]
+    fig, axs = plt.subplots(2, 3, figsize=(11, 7.6), layout="constrained")
+    for k, (ax, name) in enumerate(zip(axs.ravel(), names)):
+        img = np.repeat(w[..., k:k + 1], 3, axis=-1)
+        img[~land] = matplotlib.colors.to_rgb(SEA)
+        ax.imshow(img, extent=ext, interpolation="bilinear")
+        ax.set_title(name, fontsize=9)
+        bare(ax)
+    axs[1, 2].imshow(albedo, extent=ext, interpolation="bilinear")
+    axs[1, 2].set_title("albedo (splat map + palette)", fontsize=9)
+    bare(axs[1, 2])
+    scalebar(axs[0, 0], 2, ext[0] + 0.4, ext[2] + 0.4, color=TEXT)
+    return fig
+
+
+@figure("textures", "tex_stockage")
+def fig_tex_stockage():
+    """Comment la splat map est stockée : RGB brut, canal alpha, valeurs de 3 pixels."""
+    win = window_m(*TEX_ZONE, TEX_SIZE, 30)
+    ext = km_extent(win, 30)
+    splat_png = _png_window(ROOT / "output" / "kerguelen_splat_30.png", win)
+    water = _png_window(ROOT / "output" / "kerguelen_water_30.png", win)[..., 0]
+    fig = plt.figure(figsize=(12, 4.4), layout="constrained")
+    gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.15])
+    a = fig.add_subplot(gs[0])
+    a.imshow(splat_png[..., :3], extent=ext, interpolation="bilinear")
+    a.set_title("canaux R, G, B tels quels\n(rouge = neige, vert = roche, bleu = éboulis)",
+                fontsize=9)
+    b = fig.add_subplot(gs[1])
+    b.imshow(splat_png[..., 3], cmap="gray", vmin=0, vmax=1, extent=ext,
+             interpolation="bilinear")
+    b.set_title("canal A (alpha) = végétation\n(blanc = 255)", fontsize=9)
+    for ax in (a, b):
+        bare(ax)
+    # trois pixels typiques : valeurs stockées, empilées jusqu'à 255
+    rows, cols = splat_png.shape[:2]
+    inner = np.zeros((rows, cols))
+    inner[40:-40, 40:-40] = 1                # loin des bords, pour bien voir les repères
+    ground = (1 - water) * inner
+    mix = np.sort(splat_png, axis=-1)
+    cand = {
+        "versant\nvégétalisé": np.argmax(splat_png[..., 3] * ground
+                                          * (splat_png[..., 3] < 0.97)),
+        "mélange neige,\nroche, éboulis": np.argmax(mix[..., 1] * mix[..., 2] * ground),
+        "bord de lac": np.argmin(np.abs(water - 0.5) + 2 * (1 - inner)
+                                 + (splat_png.sum(-1) + water < 0.9)),
+    }
+    c = fig.add_subplot(gs[2])
+    names = ["R neige", "G roche", "B éboulis", "A végétation", "eau (autre PNG)"]
+    colors = list(CLASS_COLORS.values())
+    for k, (label, flat) in enumerate(cand.items()):
+        j, i = divmod(int(flat), cols)
+        vals = np.r_[splat_png[j, i], water[j, i]] * 255
+        left = 0
+        for v, col in zip(vals, colors):
+            if v >= 1:
+                c.barh(k, v, left=left, color=col, ec="#888888", lw=0.5, height=0.6)
+                if v >= 22:
+                    c.text(left + v / 2, k, f"{v:.0f}", ha="center", va="center",
+                           fontsize=8, color="white" if col in ("#6b6660", "#2f78c4",
+                                                                 "#6f9a4a") else TEXT)
+            left += v
+        for ax in (a, b):
+            ax.plot(ext[0] + (i + 0.5) * 0.03, ext[3] - (j + 0.5) * 0.03, "o", ms=7,
+                    mfc="none", mec=RED, mew=1.5)
+            ax.text(ext[0] + (i + 0.5) * 0.03 + 0.25, ext[3] - (j + 0.5) * 0.03,
+                    str(k + 1), color=RED, fontsize=9, va="center")
+    c.set_yticks(range(len(cand)))
+    c.set_yticklabels([f"{k + 1}. {n}" for k, n in enumerate(cand)], fontsize=8.5)
+    c.invert_yaxis()
+    c.set_xlim(0, 255)
+    c.set_xticks([0, 64, 128, 192, 255])
+    c.set_xlabel("valeur stockée (0–255) : la somme fait toujours 255 sur terre")
+    c.set_title("trois pixels de la zone", fontsize=9, loc="left")
+    for s in ("top", "right", "left"):
+        c.spines[s].set_visible(False)
+    from matplotlib.patches import Patch
+    c.legend(handles=[Patch(fc=col, ec="#888888", lw=0.5, label=n)
+                      for n, col in zip(names, colors)],
+             loc="upper center", bbox_to_anchor=(0.5, -0.28), ncol=3, frameon=False,
+             fontsize=7.5)
+    return fig
+
+
+@figure("textures", "tex_glaciers")
+def fig_tex_glaciers():
+    """Règle de neige seule contre glaciers OSM : accord, manques, excès."""
+    import splat
+    stride = 2
+    L = splat.load_layers(stride)
+    land = L["land"] > 0
+    snow = splat.splat_weights(L, ice=np.zeros_like(L["z"]))[0][0] >= 0.5
+    glacier = L["glaciers"] > 0
+    snow &= land
+    glacier &= land
+    px = (30 * stride) ** 2 / 1e6
+    both, osm_only, rule_only = snow & glacier, glacier & ~snow, snow & ~glacier
+    iou = both.sum() / max((snow | glacier).sum(), 1)
+    img = shaded_relief(L["z"], 30 * stride)
+    img = img * 0.55 + 0.45                       # relief pâli en fond
+    for mask, col in ((both, "#2f78c4"), (osm_only, ORANGE), (rule_only, "#9b59b6")):
+        img[mask] = matplotlib.colors.to_rgb(col)
+    ext = [e / 1000 for e in (EXTENT[0], EXTENT[2], EXTENT[1], EXTENT[3])]
+    fig, (a, b) = plt.subplots(1, 2, figsize=(12, 5.6), layout="constrained",
+                               width_ratios=[1.25, 1])
+    a.imshow(img, extent=ext, interpolation="nearest")
+    a.set_xlim(-75, 15)
+    a.set_ylim(-45, 40)
+    bare(a)
+    a.set_title(f"Règle de neige seule (SNOW_LINE {splat.PARAMS['SNOW_LINE']} m) "
+                f"contre glaciers OSM · IoU {iou:.2f}".replace(".", ","), fontsize=9)
+    from matplotlib.patches import Patch
+    a.legend(handles=[
+        Patch(color="#2f78c4", label=f"les deux : {both.sum() * px:.0f} km²"),
+        Patch(color=ORANGE, label=f"glacier OSM, pas de neige : {osm_only.sum() * px:.0f} km²"),
+        Patch(color="#9b59b6", label=f"neige, pas de glacier OSM : {rule_only.sum() * px:.0f} km²")],
+        loc="lower left", fontsize=8, frameon=True, framealpha=0.9)
+    # altitude des glaciers OSM : ils descendent sous la limite des neiges
+    z = L["z"]
+    bins = np.arange(0, 1500, 50)
+    b.hist(z[glacier], bins=bins, color=ORANGE, histtype="step", lw=2, label="glaciers OSM")
+    b.hist(z[snow], bins=bins, color="#9b59b6", histtype="step", lw=2,
+           label="neige de la règle")
+    b.axvline(splat.PARAMS["SNOW_LINE"], color=TEXT, lw=1, ls="--")
+    b.text(splat.PARAMS["SNOW_LINE"] + 15, b.get_ylim()[1] * 0.92, "SNOW_LINE",
+           fontsize=8, color=TEXT)
+    b.set_xlabel("altitude (m)")
+    b.set_ylabel("pixels de 60 m")
+    b.set_title("Les langues glaciaires descendent bien plus bas que la neige",
+                fontsize=9, loc="left")
+    b.legend(frameon=False, fontsize=8)
+    for s in ("top", "right"):
+        b.spines[s].set_visible(False)
+    return fig
+
+
+@figure("textures", "tex_neige")
+def fig_tex_neige():
+    """Neige saisonnière selon SNOW_LINE : 700 m / 3 m par km (défaut) et 600 m / 4."""
+    import splat
+    stride = 4
+    L = splat.load_layers(stride)
+    land = L["land"] > 0
+    rgb_relief = shaded_relief(L["z"], 30 * stride)
+    ice = splat.ice_mask(L)
+    ext = [e / 1000 for e in (EXTENT[0], EXTENT[2], EXTENT[1], EXTENT[3])]
+    fig, axs = plt.subplots(1, 2, figsize=(11, 6), layout="constrained")
+    for ax, (line, per_km) in zip(axs, ((700, 3), (600, 4))):
+        p = dict(splat.PARAMS, SNOW_LINE=line, SNOW_LINE_PER_KM=per_km)
+        snow = splat.class_weights(L, p)[0] * land
+        img = rgb_relief.copy()
+        white = np.ones(3)
+        img = img * (1 - snow[..., None]) + white * snow[..., None]
+        img[ice > 0.5] = img[ice > 0.5] * 0.4 + np.array(matplotlib.colors.to_rgb("#9cc9e8")) * 0.6
+        ax.imshow(img, extent=ext, interpolation="bilinear")
+        area = (np.maximum(snow, ice) * land).sum() * (30 * stride) ** 2 / 1e6
+        ax.set_title(f"SNOW_LINE = {line} m, {per_km} m par km vers l'est\n"
+                     f"neige et glace : {area:.0f} km²".replace(".", ","), fontsize=9)
+        bare(ax)
+    from matplotlib.patches import Patch
+    fig.legend(handles=[Patch(fc="white", ec="#999999", label="neige saisonnière (règle)"),
+                        Patch(fc="#9cc9e8", label="glace permanente (glaciers OSM)")],
+               loc="outside lower center", ncol=2, frameon=False, fontsize=8.5)
+    return fig
+
+
+def _udim_window(name, f, win, tw=6000, th=6500):
+    """Fenêtre (col0, row0, cols, rows) de l'image UDIM ×f, assemblée sur ses tuiles
+    (tuile 1001 + a + 10 b : a = colonne depuis l'ouest, b = rangée depuis le sud)."""
+    c0, r0, cols, rows = win
+    out = None
+    for r in range(r0 // th, (r0 + rows - 1) // th + 1):
+        for c in range(c0 // tw, (c0 + cols - 1) // tw + 1):
+            x0, x1 = max(c0, c * tw), min(c0 + cols, (c + 1) * tw)
+            y0, y1 = max(r0, r * th), min(r0 + rows, (r + 1) * th)
+            tile = ROOT / "output" / "udim" / f"kerguelen_{name}_x{f}.{1001 + c + 10 * (f - 1 - r)}.png"
+            part = _png_window(tile, (x0 - c * tw, y0 - r * th, x1 - x0, y1 - y0))
+            if out is None:
+                out = np.zeros((rows, cols, part.shape[-1]))
+            out[y0 - r0:y1 - r0, x0 - c0:x1 - c0] = part
+    return out
+
+
+@figure("textures", "tex_udim")
+def fig_tex_udim():
+    """Albedo 30 m contre UDIM 7,5 m : lac, roche et neige (2 km)."""
+    x, y = -25600.0, 12700.0              # lac, roche et neige au nord-est de la calotte Cook
+    size = 2000
+    win = window_m(x, y, size, 30)
+    a30 = _png_window(ROOT / "output" / "kerguelen_albedo_30.png", win)[..., :3]
+    a75 = _udim_window("albedo", 4, [v * 4 for v in win])[..., :3]
+    ext = km_extent(win, 30)
+    fig, axs = plt.subplots(1, 2, figsize=(10, 5.3), layout="constrained")
+    for ax, img, name in ((axs[0], a30, "albedo 30 m (texels visibles)"),
+                          (axs[1], a75, "UDIM 7,5 m : mêmes règles sur couches sur-échantillonnées")):
+        ax.imshow(img, extent=ext, interpolation="nearest")
+        ax.set_title(name, fontsize=9)
+        bare(ax)
+    scalebar(axs[0], 0.5, ext[0] + 0.08, ext[2] + 0.08, color="white")
+    return fig
+
+
+@figure("textures", "tex_modis")
+def fig_tex_modis():
+    """Végétation : verdure MODIS (PC1), notre part de végétation, score selon VEG_LINE."""
+    import splat
+    import calibrate_veg as cv
+    stride, block = cv.STRIDE, cv.BLOCK
+    L = splat.load_layers(stride)
+    water = splat.water_mask(L)
+    ice = splat.ice_mask(L)
+    land = L["land"]
+    w, _, _ = splat.splat_weights(L, splat.PARAMS, water, ice)
+    with rasterio.open(DERIVED / "modis_pca.tif") as src:
+        pc1 = src.read(1)[::stride, ::stride].astype(np.float32)
+        nodata = src.nodata
+    with rasterio.open(DERIVED / "modis_landscapes.tif") as src:
+        cls = src.read(1)[::stride, ::stride]
+    ground = land * (1 - water)
+    valid = ((cls > 0) & (cls != 255) & (pc1 != nodata)).astype(np.float32)
+    keep = ((cv.block_mean(land) >= cv.MIN_LAND) & (cv.block_mean(ground) >= 0.8)
+            & (cv.block_mean(valid) == 1))
+    pc1_b = cv.block_mean(np.where(pc1 != nodata, pc1, 0))
+    veg_b = cv.block_mean(w[3]) / np.maximum(cv.block_mean(ground), 1e-6)
+    rho = cv.spearman(veg_b[keep], pc1_b[keep])
+
+    ext = [e / 1000 for e in (EXTENT[0], EXTENT[2], EXTENT[1], EXTENT[3])]
+    fig, axs = plt.subplots(1, 3, figsize=(13, 4.8), layout="constrained",
+                            width_ratios=[1, 1, 1.05])
+    land_b = cv.block_mean(land) > 0.5
+    for ax, a, title, cmap in ((axs[0], np.where(keep, pc1_b, np.nan),
+                                "MODIS : verdure moyenne (PC1 du NDVI)", "Greens"),
+                               (axs[1], np.where(keep, veg_b, np.nan),
+                                "nos règles : part de végétation", "Greens")):
+        bg = np.where(land_b, 0.86, 1.0)
+        ax.imshow(np.dstack([bg] * 3), extent=ext)
+        lo, hi = np.nanpercentile(a, [2, 98])
+        ax.imshow(a, cmap=cmap, vmin=lo, vmax=hi, extent=ext, interpolation="nearest")
+        ax.set_title(title, fontsize=9)
+        bare(ax)
+    axs[0].text(0.02, 0.02, "gris : hors comparaison\n(glaciers, hautes terres, côte)",
+                transform=axs[0].transAxes, fontsize=7.5, color=MUTED)
+    # score selon VEG_LINE, pour trois valeurs de VEG_LINE_PER_KM (comme calibrate_veg.py)
+    ground_b = cv.block_mean(ground)[keep]
+    lines = np.arange(50, 351, 25)
+    ax = axs[2]
+    for per_km, col in ((0.0, "#9aa7b4"), (1.5, ORANGE), (3.0, BLUE)):
+        scores = []
+        for vl in lines:
+            p = dict(splat.PARAMS, VEG_LINE=float(vl), VEG_LINE_PER_KM=per_km)
+            wv, _, _ = splat.splat_weights(L, p, water, ice)
+            scores.append(cv.spearman(cv.block_mean(wv[3])[keep] / ground_b, pc1_b[keep]))
+        ax.plot(lines, scores, "o-", color=col, lw=2, ms=4, mec="white",
+                label=f"{per_km:g} m par km vers l'est".replace(".", ","))
+    best = splat.PARAMS["VEG_LINE"]
+    ax.plot([best], [rho], "o", ms=11, mfc="none", mec=TEXT, mew=1.5)
+    ax.annotate(f"retenu : {best} m, 1,5 m/km\nSpearman {rho:.3f}".replace(".", ","),
+                (best, rho), xytext=(30, -70), textcoords="offset points",
+                arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8), fontsize=8,
+                color=TEXT)
+    ax.set_xlabel("VEG_LINE : limite de la végétation au centre (m)")
+    ax.set_ylabel("accord avec MODIS (Spearman)")
+    ax.set_title(f"Le score pour chaque réglage ({keep.sum():_} blocs de 240 m)"
+                 .replace("_", " "), fontsize=9, loc="left")
+    ax.legend(frameon=False, fontsize=8, loc="lower center")
+    ax.grid(axis="y", color="#eeeeee")
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    return fig
+
+
 # --- programme ------------------------------------------------------------
 
 def main(argv=None):
