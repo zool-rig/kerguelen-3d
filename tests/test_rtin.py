@@ -170,6 +170,53 @@ def test_errors_pic_remonte(pic):
     assert rtin.compute_errors(h)[2, 2] == 10
 
 
+def displayed_heights(n, vertices, triangles, h):
+    """Altitude affichée par le maillage à chaque pixel (barycentrique)."""
+    out = np.full((n, n), np.nan)
+    for t in triangles:
+        p = vertices[t].astype(float)
+        z = h[vertices[t][:, 0], vertices[t][:, 1]]
+        (j0, i0), (j1, i1) = p.min(axis=0).astype(int), p.max(axis=0).astype(int)
+        jj, ii = np.mgrid[j0:j1 + 1, i0:i1 + 1]
+        q = np.stack([jj.ravel(), ii.ravel()], axis=1) - p[0]
+        u, v = np.linalg.solve(np.array([p[1] - p[0], p[2] - p[0]]).T, q.T)
+        w = 1 - u - v
+        inside = (u >= -1e-9) & (v >= -1e-9) & (w >= -1e-9)
+        out[jj.ravel()[inside], ii.ravel()[inside]] = (w * z[0] + u * z[1] + v * z[2])[inside]
+    return out
+
+
+def ilots_dans_les_coins(n=17):
+    """Mer à 0 m, un îlot à 5 m dans chaque coin : les racines ont leurs coins à terre."""
+    h = np.zeros((n, n), np.float32)
+    for j in (0, n - 1):
+        for i in (0, n - 1):
+            h[j, i] = 5
+    return h
+
+
+def test_sans_niveau_de_la_mer_la_mer_est_recouverte():
+    """Le défaut que corrige sea_level : erreur ≤ 5 m < seuil, deux triangles à 5 m
+    posés sur toute la mer."""
+    h = ilots_dans_les_coins()
+    _, triangles = mesh(h, 20)
+    assert len(triangles) == 2
+
+
+def test_niveau_de_la_mer_ni_terre_sur_la_mer_ni_mer_sur_la_terre():
+    h = ilots_dans_les_coins()
+    vertices, triangles = rtin.extract(rtin.compute_errors(h, sea_level=1), 20)
+    shown = displayed_heights(17, vertices, triangles, h)
+    assert not np.isnan(shown).any()
+    assert ((shown > 1) == (h > 1)).all()
+
+
+def test_niveau_de_la_mer_sans_effet_loin_de_la_cote():
+    """Tout à terre : la règle ne change rien."""
+    h = noise(17) + 100
+    assert np.array_equal(rtin.compute_errors(h), rtin.compute_errors(h, sea_level=1))
+
+
 def test_errors_plan_nulles():
     j, i = np.mgrid[0:9, 0:9]
     assert np.allclose(rtin.compute_errors((2 * j + 3 * i + 5).astype(np.float32)), 0)

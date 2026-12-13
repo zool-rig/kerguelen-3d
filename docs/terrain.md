@@ -127,14 +127,21 @@ l'est et au sud, par de la mer non valide. Les sommets restent des centres de
 pixels : points, UVs et normales sont calculés comme pour la grille, et la côte est
 découpée de la même façon, le long des arêtes des triangles.
 
+Le seuil seul ne suffit pas à la côte : un grand triangle dont les coins sont sur le
+littoral (quelques mètres) enjambe la mer avec une erreur verticale sous le seuil, et
+la recouvre (567 km² de mer couverts au seuil 20 m). `compute_errors(heights,
+sea_level)` rend donc l'erreur infinie là où l'interpolation ferait passer la terre
+en mer ou l'inverse : il en reste ~2 km², pour 27 % de triangles en plus.
+
 ```bash
 python scripts/tif_to_usd.py data/processed/kerguelen_local_120.tif output/terrain_rtin20.usdc --rtin 20
 python scripts/rtin_preview.py     # aperçu 2D sur un extrait (mont Ross) → output/rtin_preview.png
 python -m pytest tests -q          # tests de rtin.py
 ```
 
-Sur le MNT 120 m, `--rtin 20` donne 130 624 sommets (24 % de la grille) en 46 s et
-2,8 Go de mémoire (passe 1 en Python pur). Points à connaître :
+Sur le MNT 120 m, `--rtin 20` donne 160 343 sommets (30 % de la grille) en 58 s et
+2,8 Go de mémoire (passe 1 en Python pur), pour une surface de terre à 0,5 % de celle
+de la grille. Points à connaître :
 
 - le seuil n'est **pas une borne stricte** : l'erreur réelle atteint ~1,7 × SEUIL sur
   le MNT (mesuré par `rtin_preview.py`) ;

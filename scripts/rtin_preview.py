@@ -86,13 +86,17 @@ def main():
     parser.add_argument("--zoom", type=float, nargs=2, default=(-444.7, -26866.8),
                         metavar=("X", "Y"), help="centre du zoom (défaut : mont Ross)")
     parser.add_argument("--zoom-size", type=float, default=5, help="côté du zoom en km")
+    parser.add_argument("--sea-level", type=float, default=1.0,
+                        help="niveau de la mer pour la règle terre / mer de compute_errors "
+                             "(défaut 1, comme tif_to_usd.py) ; --sea-level nan : sans la règle")
     parser.add_argument("-o", "--output", default="output/rtin_preview.png")
     args = parser.parse_args()
     rtin.check_size(args.size)
 
     h, res, (x0, y0) = read_window(args.dem, *args.center, args.size)
     t = time.perf_counter()
-    errors = rtin.compute_errors(h)
+    sea = None if np.isnan(args.sea_level) else args.sea_level
+    errors = rtin.compute_errors(h, sea)
     print(f"compute_errors : {time.perf_counter() - t:.1f} s")
 
     n = args.size

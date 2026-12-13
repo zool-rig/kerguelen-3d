@@ -80,11 +80,17 @@ def children(tri: Triangle) -> tuple[Triangle, Triangle]:
     )
 
 
-def compute_errors(heights: np.ndarray) -> np.ndarray:
+def compute_errors(heights: np.ndarray, sea_level: float | None = None) -> np.ndarray:
     """Passe 1 : erreur de chaque milieu d'hypoténuse, max sur tout le sous-arbre.
 
     heights : (n, n), n = 2^k + 1. Renvoie un tableau float32 (n, n), à 0 aux pixels
     qui ne sont le milieu d'aucune hypoténuse (les coins, par exemple).
+
+    sea_level : si donné, l'erreur est infinie quand le milieu passe de la terre à la
+    mer (ou l'inverse) entre le vrai relief et l'interpolation. Sans ça, un grand
+    triangle dont les coins sont sur la côte (quelques mètres) recouvre la mer qu'il
+    enjambe, puisque l'erreur verticale reste sous le seuil : 567 km² de mer couverts
+    au seuil 20 m sur le MNT 120 m, contre ~2 km² avec cette règle (+27 % de triangles).
 
     Les triangles sont traités niveau par niveau, du plus fin au plus grossier. Un
     parcours récursif postfixe ne suffirait pas : un parent lirait l'erreur au milieu
@@ -116,6 +122,10 @@ def compute_errors(heights: np.ndarray) -> np.ndarray:
             true_height = heights[m]
             calculated_height = (heights[tri.a] + heights[tri.b]) / 2
             error = abs(true_height - calculated_height)
+            if sea_level is not None and (
+                (true_height > sea_level) != (calculated_height > sea_level)
+            ):
+                error = np.inf  # terre affichée sur la mer (ou l'inverse) : toujours couper
             for child in children(tri):
                 if is_minimal(child):
                     continue

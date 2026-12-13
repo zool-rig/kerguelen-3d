@@ -18,8 +18,9 @@ Conventions :
       triangles gardés tant que l'erreur verticale dépasse SEUIL mètres. Le MNT est
       complété jusqu'à 2^k + 1 de côté (à l'est et au sud, par de la mer non valide) ;
       les sommets restent des centres de pixels, donc points, UVs et normales sont
-      calculés comme pour la grille. La côte est découpée de la même façon, le long
-      des arêtes des triangles.
+      calculés comme pour la grille. Les triangles sont toujours coupés là où la terre
+      deviendrait mer (ou l'inverse) ; la côte est ensuite découpée de la même façon,
+      le long des arêtes des triangles.
 """
  
 import argparse
@@ -62,12 +63,13 @@ def pad_for_rtin(heights, valid):
     return h, v
 
 
-def rtin_faces(heights, valid, max_error):
+def rtin_faces(heights, valid, max_error, sea_level):
     """Triangles RTIN en anneaux d'indices de grille (k = j * n + i), et la grille complétée."""
     grid_h, grid_valid = pad_for_rtin(heights, valid)
     n = grid_h.shape[0]
     t = time.perf_counter()
-    errors = rtin.compute_errors(np.where(grid_valid, grid_h, 0).astype(np.float32))
+    # sea_level : on coupe toujours là où la terre deviendrait mer (ou l'inverse).
+    errors = rtin.compute_errors(np.where(grid_valid, grid_h, 0).astype(np.float32), sea_level)
     vertices, triangles = rtin.extract(errors, max_error)
     print(f"RTIN : grille {n} x {n}, seuil {max_error:g} m, {len(triangles):_} triangles "
           f"avant découpage de la côte ({time.perf_counter() - t:.0f} s)".replace("_", " "))
@@ -89,7 +91,7 @@ def build_mesh(heights, valid, transform, sea_level, exag, step, rtin_error=None
     if rtin_error is None:
         grid_h, grid_valid = heights, valid
     else:
-        rings, grid_h, grid_valid = rtin_faces(heights, valid, rtin_error)
+        rings, grid_h, grid_valid = rtin_faces(heights, valid, rtin_error, sea_level)
     gcols = grid_h.shape[1]
     n_grid = grid_h.size
     flat_h = grid_h.ravel()
