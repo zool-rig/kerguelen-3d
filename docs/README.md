@@ -14,7 +14,7 @@ précédentes. L'ordre dans lequel les scripts se lancent est un autre sujet (vo
 | [06-osm.md](06-osm.md) | Où sont les noms, glaciers et lacs ? | récupération (Overpass, GeoPackage), toponymes et familles, altitude des sommets, glaciers, lacs, noms dans l'USD |
 | [07-usd.md](07-usd.md) | Comment tout est rangé dans l'USD ? | racine, variants et payloads, matériau UsdPreviewSurface, UDIM, conventions |
 | [08-blender.md](08-blender.md) | Comment s'en servir dans Blender ? | scène reconstruite par script, ce que l'import USD traduit, noms et Outliner, variants |
-| [09-godot.md](09-godot.md) | Comment se balader dans Godot ? | export glTF, projet Godot, caméra, HUD, noms de lieux |
+| [09-godot.md](09-godot.md) | Comment se balader dans Godot ? | export glTF, scène, commandes, noms de lieux, menu et vol, repères d'implémentation |
 
 Annexes :
 

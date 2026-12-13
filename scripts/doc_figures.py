@@ -1870,6 +1870,34 @@ def fig_blender_materiau():
     return screenshot("screen_materiau", box=(300, 175, 1260, 800))
 
 
+# --- page 09-godot.md -----------------------------------------------------
+# Captures du jeu : godot --path godot -s "$PWD/scripts/doc_godot.gd"
+# (écrit output/doc_renders/godot_*.png, 3072 × 1728 sur l'écran de capture).
+
+@figure("godot", "godot_vue")
+def fig_godot_vue():
+    """Godot : le mont Ross depuis le sud-est, noms et icônes par famille, HUD."""
+    return screenshot("godot_vue", width=1500)
+
+
+@figure("godot", "godot_depart")
+def fig_godot_depart():
+    """Godot : la vue au lancement, avec le HUD, l'aide et la barre des familles."""
+    return screenshot("godot_depart", width=1200)
+
+
+@figure("godot", "godot_menu")
+def fig_godot_menu():
+    """Godot : le menu des lieux (Tab), recherche « mont r », Mont Ross sélectionné."""
+    return screenshot("godot_menu", box=(893, 218, 2180, 1512), width=900)
+
+
+@figure("godot", "godot_marqueur")
+def fig_godot_marqueur():
+    """Godot : le marqueur posé sur le mont Ross (colonne de lumière et pointe)."""
+    return screenshot("godot_marqueur", box=(830, 330, 2250, 1330), width=1200)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("names", nargs="*", help="figures à refaire (défaut : toutes)")
