@@ -5,7 +5,8 @@
 Une pastille par famille (Peaks, Relief, Glaciers… comme dans names_to_usd.py) :
 disque de la couleur de la famille, liseré sombre, pictogramme blanc. Écrit
 <out>/<Famille>.png (RGBA, fond transparent), plus eye_open.png / eye_closed.png
-(œil blanc à contour sombre, sans pastille, pour l'état visible / caché), et affiche le dictionnaire des couleurs
+(œil blanc à contour sombre, sans pastille, pour l'état visible / caché), player.png
+(flèche de la caméra sur la minimap, pointe vers le haut = nord), et affiche le dictionnaire des couleurs
 en GDScript, à coller dans place_labels.gd pour teinter les textes de la même couleur.
 
 Les pictogrammes sont décrits dans un repère 0–100 (centre en 50, 50), mis à
@@ -244,6 +245,33 @@ def draw_eye(name, size):
     return img
 
 
+# --- Caméra sur la minimap : flèche orange vif, liseré blanc puis sombre ------------
+# Lisible sur la mer (bleu), la terre (vert, brun) comme sur les glaciers (blanc) :
+# l'orange tranche sur toute la carte, le double liseré la détache des deux extrêmes.
+# Pointe vers le haut : rotation 0 = nord ; dans Godot, rotation = −lacet de la caméra.
+
+PLAYER_COLOR = QColor("#ff5a1f")
+
+
+def draw_player(size):
+    img = QImage(size, size, QImage.Format_ARGB32_Premultiplied)
+    img.fill(Qt.transparent)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.scale(size / 100, size / 100)
+    # flèche en chevron, centrée sur (50, 50) : le centre de l'image est la position
+    arrow = poly((50, 10), (82, 86), (50, 68), (18, 86))
+    for color, w in ((DARK, 16), (WHITE, 8)):
+        p.setPen(QPen(color, w, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setBrush(color)
+        p.drawPolygon(arrow)
+    p.setPen(Qt.NoPen)
+    p.setBrush(PLAYER_COLOR)
+    p.drawPolygon(arrow)
+    p.end()
+    return img
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--size", type=int, default=128, help="côté en pixels (défaut 128)")
@@ -254,6 +282,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     images = [(f, draw_icon(f, args.size)) for f in COLORS]
     images += [(name, draw_eye(name, args.size)) for name in EYES]
+    images.append(("player", draw_player(args.size)))
     for name, img in images:
         path = args.out / f"{name}.png"
         if not img.save(str(path)):
