@@ -17,7 +17,9 @@
 Source : data/processed/osm/names.csv (import_osm.sh), en coordonnées tmerc locales.
 Altitude : aucun sommet OSM n'a de tag ele aux Kerguelen, on lit donc le MNT 30 m
 (interpolation bilinéaire). Pour un sommet, le point OSM tombe rarement pile sur le
-point haut : on prend le maximum dans un rayon de PEAK_RADIUS (le point reste où il est).
+point haut : on prend le maximum dans un rayon de PEAK_RADIUS, limité aux pixels plus
+proches de ce sommet que de tout autre sommet OSM (sa cellule de Voronoï), pour qu'une
+butte ne prenne pas le point haut d'un voisin. Le point reste où OSM le met.
 Les noms sur la mer (baies, fjords) valent 0. Pas d'exagération verticale : si le terrain
 est exagéré, il faudra multiplier Y de la même façon.
 
@@ -43,7 +45,7 @@ NAMES = ROOT / "data/processed/osm/names.csv"
 DEM = ROOT / "data/processed/kerguelen_local_30.tif"
 OUT = ROOT / "output/kerguelen_names.usda"
 
-PEAK_RADIUS = 200.0  # m : recherche du point haut (le nœud OSM du Mont Ross est à ~280 m du sien)
+PEAK_RADIUS = 300.0  # m : recherche du point haut (le nœud OSM du Mont Ross est à ~280 m du sien)
 
 # Famille (Scope) → types OSM. Tout type absent tombe dans "Other".
 FAMILIES = {
@@ -95,15 +97,23 @@ class Dem:
         return float((z[0, 0] * (1 - u) + z[0, 1] * u) * (1 - v)
                      + (z[1, 0] * (1 - u) + z[1, 1] * u) * v)
 
-    def local_max(self, x, y, radius):
+    def local_max(self, x, y, radius, others=()):
+        """Maximum du MNT dans le disque de rayon radius autour de (x, y), limité aux
+        pixels plus proches de (x, y) que de chacun des points others (x, y)."""
         fi, fj = self._ij(x, y)
         r = int(np.ceil(radius / self.res))
         i, j = int(round(fi)), int(round(fj))
         jj, ii = np.mgrid[-r:r + 1, -r:r + 1]
-        disk = jj ** 2 + ii ** 2 <= (radius / self.res) ** 2
-        jj = np.clip(jj[disk] + j, 0, self.z.shape[0] - 1)
-        ii = np.clip(ii[disk] + i, 0, self.z.shape[1] - 1)
-        return max(float(self.z[jj, ii].max()), self.height(x, y))
+        jj = np.clip(jj + j, 0, self.z.shape[0] - 1)
+        ii = np.clip(ii + i, 0, self.z.shape[1] - 1)
+        px = self.x0 + (ii + 0.5) * self.res     # centres des pixels, en m
+        py = self.y0 - (jj + 0.5) * self.res
+        d2 = (px - x) ** 2 + (py - y) ** 2
+        keep = d2 <= radius ** 2
+        for ox, oy in others:
+            keep &= d2 <= (px - ox) ** 2 + (py - oy) ** 2
+        best = float(self.z[jj[keep], ii[keep]].max()) if keep.any() else 0.0
+        return max(best, self.height(x, y))
 
 
 def main():
@@ -112,6 +122,8 @@ def main():
     with open(NAMES, newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     dem = Dem(DEM)
+    peaks = np.array([(float(r["x"]), float(r["y"])) for r in rows
+                      if r["kind"] in FAMILIES["Peaks"]])
 
     stage = Usd.Stage.CreateInMemory()
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
@@ -128,7 +140,10 @@ def main():
         family = FAMILY_OF.get(row["kind"], "Other")
         x, y = float(row["x"]), float(row["y"])
         if row["kind"] in FAMILIES["Peaks"]:
-            elevation = dem.local_max(x, y, PEAK_RADIUS)
+            # voisins assez proches pour couper le disque : à moins de 2 × PEAK_RADIUS
+            d = np.hypot(peaks[:, 0] - x, peaks[:, 1] - y)
+            others = peaks[(d > 0) & (d < 2 * PEAK_RADIUS)]
+            elevation = dem.local_max(x, y, PEAK_RADIUS, others)
         else:
             elevation = dem.height(x, y)
 

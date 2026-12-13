@@ -67,14 +67,25 @@ Godot.
 
 **Leur altitude** vient du MNT 30 m (interpolation bilinéaire, 0 sur la mer). Aux
 Kerguelen, les sommets OSM n'ont pas de tag `ele`. Pour un sommet, on prend le
-**maximum du MNT dans un rayon de 200 m**, car le nœud OSM tombe rarement pile sur le
-point haut du MNT :
+**maximum du MNT dans un rayon de 300 m** (`PEAK_RADIUS`), car le nœud OSM tombe
+rarement pile sur le point haut du MNT. La recherche est limitée à la **cellule de
+Voronoï** du sommet : les pixels plus proches de son nœud que de tout autre sommet OSM.
+Sans cette limite, une petite butte prendrait le point haut d'un voisin plus haut. La
+position, elle, reste celle d'OSM : seule l'altitude vient du MNT.
 
-![Le nœud OSM du mont Ross, le rayon de recherche et le sommet du MNT](img/osm/osm_sommet.jpg)
+![Le nœud OSM du mont Ross et le sommet du MNT ; trois buttes voisines et leurs cellules de Voronoï](img/osm/osm_sommet.jpg)
 
-*Le mont Ross est un cas limite : le point le plus haut du MNT (1 664 m) est à 278 m du
-nœud OSM, hors du rayon de 200 m. Le sommet est posé à 1 650 m. Le vrai mont Ross
-culmine à ~1 850 m : le radar sous-estime les pics étroits ([01-mnt.md](01-mnt.md)).*
+*À gauche, le mont Ross : le point le plus haut du MNT (1 664 m) est à 278 m du nœud
+OSM, d'où le rayon de 300 m (avec 200 m, le sommet était posé à 1 650 m). Le vrai mont
+Ross culmine à ~1 850 m : le radar sous-estime les pics étroits ([01-mnt.md](01-mnt.md)).
+À droite, trois buttes côtières à 300–450 m l'une de l'autre : chacune garde son propre
+maximum. Sans les cellules, Mont de la Station serait posé à 67 m, sur le flanc de Mont
+Magnétique-Nord, au lieu de 31 m.*
+
+Sur les 222 sommets, le gain médian sur l'altitude bilinéaire au nœud est de 2,5 m.
+Passer de 200 m à 300 m avec les cellules a changé 27 sommets : 25 gagnent de 0,4 à 32 m
+(le mont Ross 14 m), et les 2 buttes qui prenaient le point haut d'un voisin
+redescendent (Mont de la Station 49 → 31 m, Petit Petit Pois 40 → 24 m).
 
 Les positions OSM sont-elles fiables ? `compare_osm.py` le vérifie : les 222 sommets
 nommés tombent tous sur une crête du MNT (TPI 300 m positif, médiane +67 m), et les

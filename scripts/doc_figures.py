@@ -1558,46 +1558,91 @@ def fig_osm_noms():
     return fig
 
 
-@figure("osm", "osm_sommet")
-def fig_osm_sommet():
-    """Altitude d'un sommet : maximum du MNT dans un rayon de 200 m autour du nœud OSM."""
-    x, y = PLACES["Mont Ross"]
-    size = 1500
-    win = window_m(x, y, size, 30)
+def _osm_peaks():
+    import csv
+    with open(PROC / "osm" / "names.csv", newline="", encoding="utf-8") as f:
+        return {r["name"]: (float(r["x"]), float(r["y"])) for r in csv.DictReader(f)
+                if r["kind"] in ("peak", "volcano")}
+
+
+def _peak_panel(ax, center, size, names, radius, levels, old_radius=None, label_dx=None):
+    """Relief, nœuds OSM, disque de recherche limité à la cellule de Voronoï de chacun,
+    et maximum trouvé (même règle que names_to_usd.local_max)."""
+    from matplotlib.colors import ListedColormap
+    peaks = _osm_peaks()
+    win = window_m(*center, size, 30)
     ext = km_extent(win, 30)
     h = read_dem(PROC / "kerguelen_local_30.tif", window=win)
     n = h.shape[0]
     jj, ii = np.mgrid[0:n, 0:n]
-    cx = ext[0] + (ii + 0.5) * 0.03
-    cy = ext[3] - (jj + 0.5) * 0.03
-    near = np.hypot(cx - x / 1000, cy - y / 1000) <= 0.2
-    k = np.argmax(np.where(near, h, -np.inf))
-    mj, mi = divmod(int(k), n)
-    node_h = h[n // 2, n // 2]
-    fig, ax = plt.subplots(figsize=(6.5, 6.2), layout="constrained")
+    cx = (ext[0] + (ii + 0.5) * 0.03) * 1000      # m
+    cy = (ext[3] - (jj + 0.5) * 0.03) * 1000
     ax.imshow(shaded_relief(h, 30), extent=ext, interpolation="bilinear")
-    cs = ax.contour(cx, cy, h, levels=np.arange(1000, 1700, 50), colors="#555555",
-                    linewidths=0.4)
-    ax.add_patch(plt.Circle((x / 1000, y / 1000), 0.2, fill=False, ec=RED, lw=1.2,
-                            ls="--"))
-    ax.plot(x / 1000, y / 1000, "o", color=RED, ms=7, mec="white")
-    ax.annotate(f"nœud OSM « Mont Ross »\nMNT : {node_h:.0f} m", (x / 1000, y / 1000),
-                xytext=(10, -28), textcoords="offset points", fontsize=8.5, color=TEXT,
-                bbox=dict(fc="white", ec="none", alpha=0.8))
-    ax.plot(cx[mj, mi], cy[mj, mi], "^", color=TEXT, ms=9, mec="white")
-    ax.annotate(f"maximum dans 200 m : {h[mj, mi]:.0f} m", (cx[mj, mi], cy[mj, mi]),
-                xytext=(10, 8), textcoords="offset points", fontsize=8.5, color=TEXT,
-                bbox=dict(fc="white", ec="none", alpha=0.8))
-    tj, ti = np.unravel_index(np.nanargmax(h), h.shape)
-    dist = np.hypot(cx[tj, ti] - x / 1000, cy[tj, ti] - y / 1000) * 1000
-    ax.plot(cx[tj, ti], cy[tj, ti], "^", color="white", ms=9, mec=TEXT)
-    ax.annotate(f"sommet du MNT : {h[tj, ti]:.0f} m, à {dist:.0f} m du nœud",
-                (cx[tj, ti], cy[tj, ti]), xytext=(10, -14), textcoords="offset points",
-                fontsize=8.5, color=TEXT, bbox=dict(fc="white", ec="none", alpha=0.8))
-    scalebar(ax, 0.5, ext[0] + 0.1, ext[2] + 0.1, color=TEXT)
-    ax.set_title("courbes de niveau tous les 50 m ; cercle : rayon de recherche de 200 m",
-                 fontsize=9)
+    ax.contour(cx / 1000, cy / 1000, h, levels=levels, colors="#555555", linewidths=0.4)
+    others = np.array([p for p in peaks.values()])
+    # limites des cellules de Voronoï : d(a) = d(b) entre les deux sommets OSM les plus
+    # proches de chaque pixel (niveau 0 de d(a) − d(b), là où a et b sont ces deux-là)
+    near = others[np.hypot(others[:, 0] - center[0], others[:, 1] - center[1]) < 2 * size]
+    dist = np.array([np.hypot(cx - ox, cy - oy) for ox, oy in near])
+    order = np.argsort(dist, axis=0)
+    first, second = order[0], order[1]
+    for a, b in {tuple(sorted(p)) for p in zip(first.ravel(), second.ravel())}:
+        pair = ((first == a) & (second == b)) | ((first == b) & (second == a))
+        field = np.ma.masked_where(~pair, dist[a] - dist[b])
+        ax.contour(cx / 1000, cy / 1000, field, levels=[0], colors="white", linewidths=1.6)
+    for k, name in enumerate(names):
+        x, y = peaks[name]
+        d2 = (cx - x) ** 2 + (cy - y) ** 2
+        disk = d2 <= radius ** 2
+        cell = disk.copy()
+        for ox, oy in others:
+            if (ox, oy) != (x, y) and np.hypot(ox - x, oy - y) < 2 * radius:
+                cell &= d2 <= (cx - ox) ** 2 + (cy - oy) ** 2
+        ax.add_patch(plt.Circle((x / 1000, y / 1000), radius / 1000, fill=False, ec=RED,
+                                lw=1.2, ls="--"))
+        if old_radius:
+            ax.add_patch(plt.Circle((x / 1000, y / 1000), old_radius / 1000, fill=False,
+                                    ec=MUTED, lw=1, ls=":"))
+        m = np.argmax(np.where(cell, h, -np.inf))
+        mj, mi = divmod(int(m), n)
+        ax.plot(x / 1000, y / 1000, "o", color=RED, ms=6, mec="white")
+        ax.plot(cx[mj, mi] / 1000, cy[mj, mi] / 1000, "^", color=TEXT, ms=8, mec="white")
+        dx, dy = (label_dx or {}).get(name, (8, 6))
+        ax.annotate(f"{name}\nnœud {h[n // 2, n // 2] if len(names) == 1 else _h_at(h, ext, x, y):.0f} m"
+                    f" → posé à {h[mj, mi]:.0f} m",
+                    (x / 1000, y / 1000), xytext=(dx, dy), textcoords="offset points",
+                    fontsize=8, color=TEXT, bbox=dict(fc="white", ec="none", alpha=0.85),
+                    arrowprops=dict(arrowstyle="-", color=TEXT, lw=0.7, shrinkA=0,
+                                    shrinkB=4) if label_dx else None)
+    scalebar(ax, 0.2 if size < 1500 else 0.5, ext[0] + 0.06, ext[2] + 0.06, color=TEXT)
     bare(ax)
+    return h, ext
+
+
+def _h_at(h, ext, x, y):
+    i = int((x / 1000 - ext[0]) / 0.03)
+    j = int((ext[3] - y / 1000) / 0.03)
+    return h[j, i]
+
+
+@figure("osm", "osm_sommet")
+def fig_osm_sommet():
+    """Altitude d'un sommet : maximum du MNT dans 300 m, limité à la cellule de Voronoï."""
+    fig, axs = plt.subplots(1, 2, figsize=(11, 5.6), layout="constrained")
+    ross = PLACES["Mont Ross"]
+    _peak_panel(axs[0], ross, 1500, ["Mont Ross"], 300, np.arange(1000, 1700, 50),
+                old_radius=200, label_dx={"Mont Ross": (40, 40)})
+    axs[0].set_title("mont Ross : le sommet du MNT est à 278 m du nœud\n"
+                     "(rouge : rayon de 300 m ; pointillé gris : ancien rayon de 200 m)",
+                     fontsize=9)
+    peaks = _osm_peaks()
+    trio = ["Mont Magnétique-Nord", "Mont Magnétique-Sud", "Mont de la Station"]
+    c = np.mean([peaks[t] for t in trio], axis=0)
+    _peak_panel(axs[1], tuple(c), 1200, trio, 300, np.arange(0, 120, 10),
+                label_dx={"Mont Magnétique-Nord": (-150, 60), "Mont Magnétique-Sud": (30, -45),
+                          "Mont de la Station": (-40, 60)})
+    axs[1].set_title("trois buttes voisines : chacune ne cherche que dans sa cellule\n"
+                     "(trait blanc : limites des cellules de Voronoï)", fontsize=9)
     return fig
 
 
