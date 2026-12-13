@@ -2003,6 +2003,18 @@ def fig_godot_marqueur():
     return screenshot("godot_marqueur", box=(830, 330, 2250, 1330), width=1200)
 
 
+@figure("godot", "godot_mer")
+def fig_godot_mer():
+    """Godot : la mer près de l'île Longue (vagues, reflet, écume, écueils)."""
+    return screenshot("godot_mer", box=(0, 300, 3072, 1728), width=1300)
+
+
+@figure("godot", "godot_nuages")
+def fig_godot_nuages():
+    """Godot : la couche de nuages à 1 500 m et ses ombres, vue oblique à 6 km."""
+    return screenshot("godot_nuages", width=1300)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("names", nargs="*", help="figures à refaire (défaut : toutes)")

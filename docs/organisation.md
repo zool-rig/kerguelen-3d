@@ -33,7 +33,7 @@ kerguelen-3d/
 │   └── img/<page>/                        # figures, régénérées par script (voir plus bas)
 ├── godot/                                 # projet Godot 4.7                         → 09
 │   ├── project.godot                      # réglages, InputMap (touches)
-│   ├── main.tscn                          # ciel, soleil, mer, terrain, caméra, interface
+│   ├── main.tscn                          # ciel, soleil, mer, nuages, terrain, caméra, interface
 │   ├── scripts/fly_camera.gd              # caméra libre, vol vers un lieu (FlyCamera)
 │   ├── scripts/hud.gd                     # HUD (F3)
 │   ├── scripts/place_labels.gd            # noms de lieux : Label3D + icône (PlaceLabels)
@@ -43,8 +43,9 @@ kerguelen-3d/
 │   ├── scripts/places_menu.gd             # menu des lieux (Tab) : recherche, filtres
 │   ├── scripts/marker.gd                  # marqueur d'un lieu (PlaceMarker)
 │   ├── scripts/utils.gd                   # fold : minuscules sans accents
-│   ├── shaders/                           # marker_beam, marker_pin
-│   ├── assets/terrain/                    # .glb, export_gltf.py (non versionné)
+│   ├── scripts/clouds.gd                  # réglages de la couche de nuages
+│   ├── shaders/                           # marker_beam, marker_pin, sea, clouds, cloud_shadows
+│   ├── assets/terrain/                    # .glb (export_gltf.py), distance en mer (sea_to_godot.py) ; non versionné
 │   └── assets/icons/                      # icônes des familles, make_icons.py (non versionné)
 ├── references/                            # images satellite pour comparer à l'œil (non versionné)
 ├── scenes/kerguelen.blend                 # scène Blender, build_scene.py (non versionné)
@@ -67,7 +68,7 @@ kerguelen-3d/
 | `rtin.py` | maillage adaptatif RTIN (erreurs, extraction) | [03](03-rtin.md) |
 | `rtin_preview.py` | aperçu 2D du RTIN sur un extrait du MNT | [03](03-rtin.md) |
 | `dem_to_normalmap.py` | normal map du MNT 30 m pour un maillage (`--mesh` pour un RTIN) | [04](04-normal-map.md) |
-| `derive_layers.sh`, `derive_layers.py` | couches dérivées : pente, exposition, TPI, côte, lacs | [05](05-textures.md) |
+| `derive_layers.sh`, `derive_layers.py` | couches dérivées : pente, exposition, TPI, côte, distance en mer, lacs | [05](05-textures.md) |
 | `splat.py` | règles → splat map et masque d'eau (`PARAMS`) | [05](05-textures.md) |
 | `splat_to_albedo.py` | splat map + palette → albedo | [05](05-textures.md) |
 | `hires_textures.py` | mêmes règles sur couches sur-échantillonnées → UDIM | [05](05-textures.md) |
@@ -80,6 +81,7 @@ kerguelen-3d/
 | `build_scene.py` (bpy) | reconstruit la scène Blender | [08](08-blender.md) |
 | `export_gltf.py` (bpy) | USD → glTF pour Godot | [09](09-godot.md) |
 | `make_icons.py` (PySide6) | icônes des familles de toponymes pour Godot | [09](09-godot.md) |
+| `sea_to_godot.py` | distance en mer → texture de la mer pour Godot | [09](09-godot.md) |
 
 ## Figures de la documentation
 

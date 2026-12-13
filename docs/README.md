@@ -16,7 +16,7 @@ schéma est celui de sa page.
 | [06-osm.md](06-osm.md) | Où sont les noms, glaciers et lacs ? | récupération (Overpass, GeoPackage), toponymes et familles, altitude des sommets, glaciers, lacs, noms dans l'USD |
 | [07-usd.md](07-usd.md) | Comment tout est rangé dans l'USD ? | racine, variants et payloads, matériau UsdPreviewSurface, UDIM, conventions |
 | [08-blender.md](08-blender.md) | Comment s'en servir dans Blender ? | scène reconstruite par script, ce que l'import USD traduit, noms et Outliner, variants |
-| [09-godot.md](09-godot.md) | Comment se balader dans Godot ? | export glTF, scène, commandes, noms de lieux, menu et vol, repères d'implémentation |
+| [09-godot.md](09-godot.md) | Comment se balader dans Godot ? | export glTF, scène, mer et nuages, commandes, noms de lieux, menu et vol, repères d'implémentation |
 
 Annexes :
 
@@ -37,7 +37,7 @@ scripts/build_all.sh [-f] [usd|udim|blender|godot|all]     # défaut : usd
 | `usd` | venv, téléchargements, MNT, maillages, normal maps, textures 30 m, noms, `output/kerguelen.usda` | 01 à 07 |
 | `udim` | + textures UDIM 10 m et 7,5 m (~10 min) | 05 |
 | `blender` | + `scenes/kerguelen.blend` | 08 |
-| `godot` | + terrain glTF et icônes pour `godot/` | 09 |
+| `godot` | + terrain glTF, texture de la mer et icônes pour `godot/` | 09 |
 | `all` | tout | |
 
 Chaque bloc du schéma déclare ses sorties et ses entrées (données et scripts). Il n'est

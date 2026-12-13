@@ -7,12 +7,14 @@ avec l'icône de leur famille, HUD (lieu le plus proche, position, altitude, vit
 en haut à droite, la barre des familles de noms.*
 
 Le projet `godot/` (Godot 4.7) permet de survoler l'archipel en caméra libre, avec les
-noms de lieux, un menu pour les chercher et un vol automatique jusqu'à eux. Toutes les
+noms de lieux, un menu pour les chercher et un vol automatique jusqu'à eux, au-dessus
+d'une mer animée (vagues, écume au rivage). Toutes les
 commandes se lancent depuis la racine du dépôt.
 
 ```bash
 blender -b --python scripts/export_gltf.py      # → godot/assets/terrain/kerguelen_lod120.glb (81 Mo, ~15 s)
 .venv/bin/python scripts/make_icons.py          # → godot/assets/icons/*.png (~1 s)
+.venv/bin/python scripts/sea_to_godot.py        # → godot/assets/terrain/kerguelen_sea_dist.png
 godot --path godot                              # lance la scène (godot -e --path godot : éditeur)
 ```
 
@@ -46,11 +48,79 @@ gauche (F1 pour la masquer). À cette distance, aucun nom n'est encore affiché.
 | `WorldEnvironment` | ciel procédural, brouillard léger (perspective aérienne), tonemapping |
 | `Sun` | soleil rasant du nord-ouest, comme dans Blender ; ombres jusqu'à 40 km |
 | `Terrain` | le `.glb` |
-| `Sea` | plan de 2 000 km à 0,5 m, sous le trait de côte (1 m) |
+| `Sea` | plan de 2 000 km à 0,5 m, sous le trait de côte (1 m), shader `sea.gdshader` (voir [La mer](#la-mer)) |
+| `Clouds` | couche de nuages à 1 500 m et ses ombres (`clouds.gd`), **cachée** : réservée aux futurs modes marche et 4×4 (voir [Les nuages](#les-nuages)) |
 | `FlyCamera` | caméra libre (`fly_camera.gd`), `far` = 1 000 km (l'horizon est à ~700 km vu de 40 km) |
 | `HUD`, `Help`, `LegendBar` | HUD (`hud.gd`), aide (`help_panel.gd`), barre des familles (`legend_bar.gd`) |
 | `Locations` | les noms (`place_labels.gd`) |
 | `PlacesMenu`, `Marker` | menu des lieux (`places_menu.gd`), marqueur (`marker.gd`) |
+
+## La mer
+
+![La mer près de l'île Longue : vagues, reflet du soleil, écume le long de la côte et autour des écueils](img/godot/godot_mer.jpg)
+
+*La mer à 300 m de la côte de l'île Longue, vue de 350 m : vagues, reflet du soleil,
+écume le long du rivage et autour d'écueils (terre du MNT 30 m trop petite pour le
+maillage 120 m).*
+
+La mer est un seul plan, colorié par un shader (`godot/shaders/sea.gdshader`) d'après la
+**distance à la côte**, lue dans une texture :
+
+| Effet | Comment |
+|---|---|
+| Couleur | dégradé de `shore_color` (bord) à `deep_color` (large) sur `shore_width` (2,5 km) ; sans bathymétrie, la distance à la côte tient lieu de profondeur |
+| Vagues | une normal map de bruit (`NoiseTexture2D`) lue deux fois, à deux tailles (220 m et 61 m), deux directions et deux vitesses, vers l'est (vent d'ouest) ; estompée entre 1,5 et 25 km de la caméra |
+| Reflets | réflectance de l'eau (`SPECULAR` = 0,25, soit 2 %) : le rendu de Godot applique Fresnel, la mer reflète le ciel en vue rasante |
+| Écume | seuil sur un bruit cellulaire, d'autant plus bas qu'on est près du bord (décroissance exponentielle sur `foam_width`, 45 m), et qui respire au passage de fronts de vague marchant vers la côte |
+| Écueils | là où la texture dit « terre » mais où le maillage 120 m n'en montre pas (îlots, rochers) : couleur de roche, entourée d'écume |
+
+Tous les réglages sont des paramètres du matériau, modifiables dans l'inspecteur du
+nœud `Sea`. `debug_distance` affiche la distance en niveaux de gris, pour vérifier
+l'alignement de la texture avec le trait de côte.
+
+**La texture de distance.** `derive_layers.sh` calcule `sea_dist.tif`, la distance de
+chaque pixel de mer à la terre la plus proche (`gdal_proximity.py`, grille 30 m, 0 sur
+terre ; voir [05-textures.md](05-textures.md)). `sea_to_godot.py` l'écrit en PNG 8 bits
+(6000 × 6500, 1,7 Mo), plafonnée à 10 km et encodée en racine carrée,
+`v = √(d / 10 000)`, pour garder la précision près du bord : un niveau de gris vaut
+0,15 m au rivage, 78 m à 10 km. Le shader décode `d = 10 000 · v²`. Le script écrit
+aussi le `.import` (import sans perte, mipmaps, uid fixe référencé par `main.tscn`) :
+la compression par défaut de Godot abîmerait la donnée.
+
+La distance vient d'une texture précalculée plutôt que du depth buffer (profondeur réelle
+sous la surface) pour rester compatible avec le rendu *Compatibility*, le seul disponible
+pour un export web.
+
+## Les nuages
+
+![La couche de nuages à 1 500 m et ses ombres sur le terrain, vue oblique à 6 km](img/godot/godot_nuages.jpg)
+
+*Les nuages vus de 6 km d'altitude, au sud-est du mont Ross. Les ombres portées
+se voient sur la mer et sur le terrain. En vol, ils cachent trop l'île : le nœud
+`Clouds` est caché dans `main.tscn` et ne s'affichera que dans les modes marche et 4×4.*
+
+Une couche de stratocumulus à 1 500 m (le mont Ross la perce), qui dérive avec le vent
+d'ouest :
+
+- **Densité** (`clouds.gdshaderinc`) : un bruit lu à trois échelles, des zones nuageuses
+  et claires (170 km) aux bords déchiquetés (9 km), seuillé avec un bord flou.
+- **Couche visible** (`clouds.gdshader`) : transparente et non éclairée. Sur un plan,
+  l'éclairage de Godot serait uniforme ; le shader simule le relief en comparant la
+  densité au point et 500 m plus loin vers le soleil (bord éclairé ou côté ombragé). Vu
+  de dessous, un nuage est d'autant plus gris qu'il est épais. Elle s'estompe quand la
+  caméra la traverse et au loin.
+- **Ombres** (`cloud_shadows.gdshader`) : la même couche, en *Shadows Only*, rendue
+  seulement dans la shadow map du soleil, avec un seuil alpha (*alpha scissor*) car une
+  shadow map ne connaît pas la transparence. Ombres jusqu'à 40 km de la caméra, comme
+  celles du terrain.
+- **Réglages** sur le nœud `Clouds` (`clouds.gd`) : `coverage` (part du ciel couverte,
+  30 % par défaut), `altitude`, `wind`, `softness`. Le script mesure la répartition du
+  bruit et en déduit le seuil (le quantile à 70 % pour 30 % de couverture), pose les
+  réglages sur les deux matériaux et garde la couche (300 km de côté) sous la caméra.
+
+`sun_direction` est recopiée à la main du nœud `Sun` : à reporter si l'on tourne le
+soleil. `TIME` repart à zéro toutes les heures (`rendering/limits/time/time_rollover_secs`) :
+les nuages sautent alors d'environ 30 km.
 
 ## Les commandes
 
@@ -109,8 +179,9 @@ place.
 
 ## Repères d'implémentation
 
-Ces scripts ont été écrits à la main, pour apprendre Godot. Les notes ci-dessous sont
-les points qui ont demandé réflexion.
+Ces scripts ont été écrits à la main, pour apprendre Godot (les shaders de la mer et des
+nuages exceptés, décrits plus haut). Les notes ci-dessous sont les points qui ont demandé
+réflexion.
 
 ### Caméra libre (`fly_camera.gd`)
 
@@ -186,6 +257,14 @@ distance, bornée (`FLY_*`). Pendant le vol, la souris ne tourne plus la caméra
 touche de déplacement l'interrompt (`stop_flight`). Le vol ne touche pas à
 `controls_enabled`, réservé aux menus.
 
+### Grands plans et précision (`Sea`, `Clouds`)
+
+Les shaders de la mer et des nuages calculent tout depuis la position monde du pixel
+(`world_pos`, une *varying* écrite dans `vertex()`). Sur un plan de 2 000 km fait de
+2 triangles, son interpolation en float32 se trompe de ~0,2 m, plus qu'un texel de vague
+(0,12 m) : le premier plan se strie en vue rasante. Les plans sont donc subdivisés en
+carrés de 10 km (`subdivide_width`, `subdivide_depth` du `PlaneMesh`).
+
 ### Marqueur (`marker.gd`, `shaders/`)
 
 - `PlaceMarker.mark_at(position, couleur)` : colonne `Beam` (`marker_beam.gdshader` :
@@ -203,10 +282,11 @@ touche de déplacement l'interrompt (`stop_flight`). Le vol ne touche pas à
 ## Les images de cette page
 
 `scripts/doc_godot.gd` est un script `SceneTree` : il charge `main.tscn` sans rien
-modifier au projet, pilote la caméra, le menu et le marqueur, et capture le viewport. Il
+modifier au projet, pilote la caméra, le menu et le marqueur, affiche les nuages le temps
+d'une capture, et capture le viewport. Il
 lui faut un écran : la fenêtre s'ouvre puis se ferme seule.
 
 ```bash
 godot --path godot -s "$PWD/scripts/doc_godot.gd"     # → output/doc_renders/godot_*.png
-python scripts/doc_figures.py godot_vue godot_depart godot_menu godot_marqueur
+python scripts/doc_figures.py godot_vue godot_depart godot_menu godot_marqueur godot_mer godot_nuages
 ```

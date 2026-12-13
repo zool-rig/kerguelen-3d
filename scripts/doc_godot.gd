@@ -10,11 +10,14 @@
 #     godot_vue        le mont Ross depuis le sud-est, aide masquée (F1) : noms et icônes
 #     godot_menu       menu des lieux (Tab) avec une recherche
 #     godot_marqueur   marqueur posé sur le mont Ross
+#     godot_mer        la mer près de l'île Longue : vagues, reflet, écume, écueils
+#     godot_nuages     la couche de nuages (cachée dans main.tscn) et ses ombres
 # Après chaque déplacement, on attend que la vitesse du HUD (moyenne glissante) retombe :
 # la caméra a été téléportée.
 extends SceneTree
 
 const ROSS := Vector3(-445.0, 1850.0, 26867.0)   # Godot : (est, haut, −nord)
+const LONGUE := Vector3(30855.0, 0.0, 22585.0)   # mer à 300 m de la côte, près d'écueils
 var out_dir: String
 var main: Node
 
@@ -58,7 +61,24 @@ func _run() -> void:
 	await wait(5.0)
 	await shot("godot_vue")
 
-	# 3. menu des lieux, avec une recherche sans majuscule
+	# 3. la mer de près : vagues, reflet du soleil, écume autour des écueils
+	main.get_node("HUD").visible = false
+	main.get_node("LegendBar").visible = false
+	place_camera(LONGUE + Vector3(0, 350, 500), LONGUE)
+	await wait(1.0)
+	await shot("godot_mer")
+
+	# 4. les nuages (cachés en mode vol) et leurs ombres, vue oblique à 6 km
+	var clouds: Node3D = main.get_node("Clouds")
+	clouds.visible = true
+	place_camera(Vector3(10000, 6000, 40000), Vector3(0, 0, 25000))
+	await wait(1.0)
+	await shot("godot_nuages")
+	clouds.visible = false
+	main.get_node("HUD").visible = true
+	main.get_node("LegendBar").visible = true
+
+	# 5. menu des lieux, avec une recherche sans majuscule
 	var menu: CanvasLayer = main.get_node("PlacesMenu")
 	var ev := InputEventAction.new()
 	ev.action = "toggle_places"
@@ -76,7 +96,7 @@ func _run() -> void:
 	await wait(0.5)
 	await shot("godot_menu")
 
-	# 4. marqueur posé sur le mont Ross (bouton Marquer)
+	# 6. marqueur posé sur le mont Ross (bouton Marquer)
 	menu.get_node("PanelContainer/VBoxContainer/HBoxContainer/Mark").pressed.emit()
 	place_camera(ROSS + Vector3(-3500, 1200, 7500), ROSS + Vector3(0, 300, 0))
 	await wait(5.0)   # chute et rebonds de la pointe, vitesse du HUD

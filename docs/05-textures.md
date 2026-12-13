@@ -40,6 +40,7 @@ Toutes les couches sont dans `data/processed/derived/`, sur la même grille
 | `tpi_90.tif` | altitude − moyenne des 8 voisins (m) : > 0 sur les crêtes, < 0 dans les creux | `gdaldem TPI` |
 | `tpi_300.tif`, `tpi_1500.tif` | idem sur des carrés de 630 m et 3 030 m | `derive_layers.py` |
 | `coast_dist.tif` | distance à la mer la plus proche (m), 0 en mer | `gdal_proximity.py` |
+| `sea_dist.tif` | distance à la terre la plus proche (m), 0 sur terre : couleur et écume de la mer dans Godot ([09-godot.md](09-godot.md#la-mer)) | `gdal_proximity.py` |
 | `lakes_raw.tif` | 1 = pixel dont les 8 voisins ont exactement la même altitude (lac aplani par Copernicus, voir [01-mnt.md](01-mnt.md)), dilaté d'un pixel | `derive_layers.py` |
 | `lakes.tif` | `lakes_raw` sans les groupes de moins de 20 pixels (1,8 ha) : ~190 km² de lacs | `gdal_sieve.py` |
 
