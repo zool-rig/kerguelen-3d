@@ -6,8 +6,9 @@ Une pastille par famille (Peaks, Relief, Glaciers… comme dans names_to_usd.py)
 disque de la couleur de la famille, liseré sombre, pictogramme blanc. Écrit
 <out>/<Famille>.png (RGBA, fond transparent), plus eye_open.png / eye_closed.png
 (œil blanc à contour sombre, sans pastille, pour l'état visible / caché), player.png
-(flèche de la caméra sur la minimap, pointe vers le haut = nord), map_marker.png (épingle
-du lieu marqué sur la minimap, blanche pour être teintée par modulate), et affiche le dictionnaire des couleurs
+(flèche de la caméra sur la minimap, pointe vers le haut = nord), map_marker.png et
+map_marker_outline.png (épingle du lieu marqué sur la minimap : corps blanc à teinter,
+liserés à superposer), et affiche le dictionnaire des couleurs
 en GDScript, à coller dans place_labels.gd pour teinter les textes de la même couleur.
 
 Les pictogrammes sont décrits dans un repère 0–100 (centre en 50, 50), mis à
@@ -273,30 +274,47 @@ def draw_player(size):
     return img
 
 
-# --- Lieu marqué sur la minimap : épingle blanche, liseré sombre ---------------------
-# Corps blanc : dans Godot, modulate = couleur de la famille la teinte (blanc × couleur),
-# le liseré et le trou restent sombres. Pointe en bas au centre, en (50, 96) : avec
-# centered, offset = (0, −0,46 × taille) pour que la pointe tombe sur le lieu.
+# --- Lieu marqué sur la minimap : deux images superposées ----------------------------
+# modulate teinte toute une image : le corps et les liserés sont donc séparés.
+#   map_marker.png          corps blanc seul, teint par self_modulate (couleur de la famille)
+#   map_marker_outline.png  liseré blanc extérieur, liseré sombre, trou ; jamais teinté
+# Le double liseré détache l'épingle de la mer et du relief sombre comme des glaciers.
+# Pointe en bas au centre, en (50, 92) : avec centered, offset = (0, −0,42 × taille)
+# pour que la pointe tombe sur le lieu.
 
-def draw_map_marker(size):
+def pin_path():
+    """Goutte : cercle de rayon 24 centré en (50, 38), raccordé à la pointe (50, 92)."""
+    pin = QPainterPath()
+    pin.moveTo(50, 92)
+    pin.cubicTo(43, 77, 26, 62, 26, 38)
+    pin.arcTo(QRectF(26, 14, 48, 48), 180, -180)
+    pin.cubicTo(74, 62, 57, 77, 50, 92)
+    pin.closeSubpath()
+    return pin
+
+
+def draw_map_marker(size, part):
     img = QImage(size, size, QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
     p = QPainter(img)
     p.setRenderHint(QPainter.Antialiasing)
     p.scale(size / 100, size / 100)
-    # goutte : cercle de rayon 26 centré en (50, 36), raccordé à la pointe (50, 92)
-    pin = QPainterPath()
-    pin.moveTo(50, 92)
-    pin.cubicTo(42, 76, 24, 60, 24, 36)
-    pin.arcTo(QRectF(24, 10, 52, 52), 180, -180)
-    pin.cubicTo(76, 60, 58, 76, 50, 92)
-    pin.closeSubpath()
-    p.setPen(QPen(DARK, 7, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-    p.setBrush(WHITE)
-    p.drawPath(pin)
-    p.setPen(Qt.NoPen)
-    p.setBrush(DARK)
-    p.drawEllipse(QPointF(50, 36), 10, 10)     # trou
+    pin = pin_path()
+    if part == "fill":
+        p.setPen(Qt.NoPen)
+        p.setBrush(WHITE)
+        p.drawPath(pin)
+    else:
+        # liseré blanc large, puis sombre, sans remplissage : l'intérieur reste
+        # transparent, le corps teinté est dessiné dessous
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(WHITE, 15, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawPath(pin)
+        p.setPen(QPen(DARK, 7, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawPath(pin)
+        p.setPen(Qt.NoPen)
+        p.setBrush(DARK)
+        p.drawEllipse(QPointF(50, 38), 9, 9)     # trou
     p.end()
     return img
 
@@ -312,7 +330,8 @@ def main():
     images = [(f, draw_icon(f, args.size)) for f in COLORS]
     images += [(name, draw_eye(name, args.size)) for name in EYES]
     images.append(("player", draw_player(args.size)))
-    images.append(("map_marker", draw_map_marker(args.size)))
+    images.append(("map_marker", draw_map_marker(args.size, "fill")))
+    images.append(("map_marker_outline", draw_map_marker(args.size, "outline")))
     for name, img in images:
         path = args.out / f"{name}.png"
         if not img.save(str(path)):
