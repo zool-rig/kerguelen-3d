@@ -50,7 +50,7 @@ kerguelen/
 │   ├── tif_to_usd.py            # conversion GeoTIFF métrique → maillage USD (grille ou --rtin)
 │   ├── rtin.py                  # maillage adaptatif RTIN (erreurs, extraction)
 │   ├── rtin_preview.py          # aperçu 2D du RTIN sur un extrait du MNT (matplotlib)
-│   ├── build_lods.sh            # MNT, maillage et normal map par LOD, puis la racine
+│   ├── build_lods.sh            # MNT, maillage et normal map par LOD, maillages RTIN, puis la racine
 │   ├── assemble_usd.py          # USD racine : variantSets, payloads, matériau, noms
 │   ├── export_gltf.py           # USD → glTF pour Godot (dans Blender)
 │   ├── make_icons.py            # icônes des familles de toponymes (QPainter) pour Godot

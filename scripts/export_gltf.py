@@ -38,8 +38,9 @@ ROUGHNESS_WATER = 0.05
 
 def parse_args():
     ap = argparse.ArgumentParser(prog="export_gltf.py")
-    ap.add_argument("--lod", type=int, default=120, metavar="N",
-                    help="résolution du maillage : variant lodN (défaut 120)")
+    ap.add_argument("--lod", default="120", metavar="N",
+                    help="maillage : variant lodN (défaut 120), ou N_rtinS pour un RTIN "
+                         "(ex. 30_rtin20)")
     ap.add_argument("--out", help="fichier .glb (défaut godot/assets/terrain/kerguelen_lodN.glb)")
     args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     args.out = Path(args.out).resolve() if args.out else OUT_DIR / f"kerguelen_lod{args.lod}.glb"

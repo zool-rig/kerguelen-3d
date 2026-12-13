@@ -2,10 +2,11 @@
 """Écrit le fichier USD racine output/kerguelen.usda : terrain en LOD et son matériau.
 
     /Kerguelen                   Xform, defaultPrim
-      variantSet lod      = lod30 | lod60 | lod120 (défaut) | lod600
+      variantSet lod      = lod30 | lod60 | lod120 (défaut) | lod600 | lod30_rtin20 …
       variantSet textures = tex30m (défaut) | tex10m | tex7m5   (selon les fichiers présents)
-      Terrain                    maillage : payload vers terrain_lodN.usdc (variant lod)
-        kerguelen:resolution     résolution du maillage, en m
+      Terrain                    maillage : payload vers terrain_<variant>.usdc (variant lod)
+        kerguelen:resolution     résolution du MNT du maillage, en m
+        kerguelen:rtinMaxError   seuil RTIN en m (variants lodN_rtinS seulement)
         material:binding         → Looks/Terrain
       Looks/Terrain              Material
         Surface                  UsdPreviewSurface
@@ -13,7 +14,8 @@
         UdimSt                   UsdPrimvarReader_float2, primvar st_x3 / st_x4 (variants UDIM)
         Albedo                   UsdUVTexture sRGB → diffuseColor
         Water                    UsdUVTexture raw, r → roughness (scale / bias : 0,9 → 0,05)
-        Normal                   UsdUVTexture raw → normal (variant lod, absente au LOD 30)
+        Normal                   UsdUVTexture raw → normal (variant lod, absente au LOD 30
+                                 et pour les RTIN)
       Names                      toponymes : référence vers kerguelen_names.usda (names_to_usd.py),
                                  si le fichier existe
 
@@ -24,11 +26,14 @@ Pourquoi un variantSet et des payloads :
 
 Chaque terrain_lodN.usdc vient de tif_to_usd.py (/Kerguelen/terrain) : le payload vise
 ce prim directement, pour que le maillage arrive en /Kerguelen/Terrain sans Xform
-intermédiaire.
+intermédiaire. Les maillages adaptatifs terrain_lodN_rtinS.usdc (tif_to_usd.py
+--rtin S sur le MNT N m, voir build_lods.sh) donnent les variants lodN_rtinS, sans
+normal map : celle des grilles est calculée pour leurs normales interpolées, qui
+diffèrent sur les grands triangles du RTIN.
 
 Le matériau est commun ; chaque variant n'ajoute que ce qui dépend de lui :
     - lod : la normal map, propre au maillage (elle encode l'écart entre le relief 30 m
-      et la normale du maillage) ; au LOD 30, pas de nœud Normal du tout ;
+      et la normale du maillage) ; au LOD 30 et pour les RTIN, pas de nœud Normal ;
     - textures : les fichiers albedo / eau et, en UDIM, le jeu d'UV. st va de 0 à 1 ;
       tif_to_usd.py écrit aussi st_x3 et st_x4 (st × f), où chaque carré unité tombe sur
       sa tuile (<UDIM> dans le chemin, voir hires_textures.py). UdimSt les lit.
@@ -71,13 +76,17 @@ TEXTURES = {
 
 
 def find_lods():
-    """{résolution en m: fichier}, triés du plus fin au plus grossier."""
-    lods = {}
+    """{nom du variant: (résolution en m, seuil RTIN ou None, fichier)} : les grilles
+    du plus fin au plus grossier, puis les RTIN (terrain_lodN_rtinS.usdc)."""
+    found = []
     for p in OUTPUT.glob("terrain_lod*.usdc"):
-        m = re.fullmatch(r"terrain_lod(\d+)\.usdc", p.name)
+        m = re.fullmatch(r"terrain_lod(\d+)(?:_rtin(\d+(?:\.\d+)?))?\.usdc", p.name)
         if m:
-            lods[int(m.group(1))] = p
-    return dict(sorted(lods.items()))
+            res, rtin = int(m.group(1)), m.group(2)
+            found.append((rtin is not None, res, float(rtin) if rtin else 0.0,
+                          p.stem.removeprefix("terrain_"), p))
+    return {name: (res, thr if is_rtin else None, p)
+            for is_rtin, res, thr, name, p in sorted(found)}
 
 
 def available(rel, factor):
@@ -166,7 +175,7 @@ def main():
 
     lods = find_lods()
     if not lods:
-        raise SystemExit("aucun output/terrain_lodN.usdc : lancer scripts/build_lods.sh")
+        raise SystemExit("aucun output/terrain_lod*.usdc : lancer scripts/build_lods.sh")
     textures = {k: v for k, v in TEXTURES.items() if available(v[1], v[0]) and available(v[2], v[0])}
     if not textures:
         print("attention : aucune texture albedo / eau (splat.py, splat_to_albedo.py) ; "
@@ -188,14 +197,17 @@ def main():
     UsdShade.MaterialBindingAPI.Apply(terrain).Bind(UsdShade.Material.Get(stage, MAT))
 
     vset = root.GetVariantSets().AddVariantSet("lod")
-    for n, path in lods.items():
-        vset.AddVariant(f"lod{n}")
-        vset.SetVariantSelection(f"lod{n}")
+    for name, (res, rtin, path) in lods.items():
+        vset.AddVariant(name)
+        vset.SetVariantSelection(name)
         with vset.GetVariantEditContext():
             terrain.GetPayloads().AddPayload(f"./{path.name}", Sdf.Path(MESH_PATH))
             terrain.CreateAttribute("kerguelen:resolution", Sdf.ValueTypeNames.Float,
-                                    custom=True).Set(float(n))
-            normal = f"kerguelen_normal_30_lod{n}.png"
+                                    custom=True).Set(float(res))
+            if rtin is not None:
+                terrain.CreateAttribute("kerguelen:rtinMaxError", Sdf.ValueTypeNames.Float,
+                                        custom=True).Set(rtin)
+            normal = f"kerguelen_normal_30_{name}.png"
             if (OUTPUT / normal).exists():
                 add_normal_map(stage, surface, reader, normal)
 
@@ -213,7 +225,8 @@ def main():
     else:
         print("  (pas de toponymes : lancer names_to_usd.py puis relancer assemble_usd.py)")
 
-    lod = args.lod if f"{args.lod}" in [f"lod{n}" for n in lods] else f"lod{list(lods)[len(lods) // 2]}"
+    grids = [name for name, (_, rtin, _) in lods.items() if rtin is None] or list(lods)
+    lod = args.lod if args.lod in lods else grids[len(grids) // 2]
     tex = args.textures if args.textures in textures else next(iter(textures), None)
     vset.SetVariantSelection(lod)
     if tset:
@@ -221,7 +234,7 @@ def main():
 
     stage.GetRootLayer().Save()
     print(f"Écrit : {OUT.relative_to(ROOT)}")
-    print(f"  lod      : {', '.join(f'lod{n}' for n in lods)} (défaut {lod})")
+    print(f"  lod      : {', '.join(lods)} (défaut {lod})")
     print(f"  textures : {', '.join(textures) or 'aucune'} (défaut {tex})")
     print(f"  noms     : {'oui' if NAMES.exists() else 'non'}")
 

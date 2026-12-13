@@ -5,6 +5,7 @@ Toutes les commandes se lancent depuis la racine du dépôt.
 ```bash
 blender -b --python scripts/build_scene.py                       # écrit scenes/kerguelen.blend (~4 s)
 blender -b --python scripts/build_scene.py -- --lod 60           # maillage 60 m (défaut 120)
+blender -b --python scripts/build_scene.py -- --lod 30_rtin20    # maillage RTIN (MNT 30 m, seuil 20 m)
 blender -b --python scripts/build_scene.py -- --textures tex10m  # albedo et eau en UDIM 10 m
 blender -b --python scripts/build_scene.py -- --names Peaks,Lakes # noms visibles (défaut Peaks,Places ; all, none)
 blender --python scripts/build_scene.py                          # ouvre la scène sans l'écrire

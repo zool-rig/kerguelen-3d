@@ -34,19 +34,24 @@ déjà reprojeté (sinon on rééchantillonne deux fois).
 ```bash
 scripts/build_lods.sh            # LOD 30, 60, 120, 600 m (~1 min 30, 3,8 Go de RAM max)
 scripts/build_lods.sh 60 600     # seulement certains LOD ; -f pour tout recalculer
+RTIN="30:20 120:20" scripts/build_lods.sh   # maillages RTIN (défaut 30:20 ; RTIN= : aucun)
 ```
 
 Pour chaque résolution N, `build_lods.sh` reprojette le MNT depuis le `.vrt`
 (`kerguelen_local_N.tif`), construit le maillage (`tif_to_usd.py` →
-`output/terrain_lodN.usdc`) et sa normal map (étape 4), puis écrit la racine
-`output/kerguelen.usda` (`assemble_usd.py`) :
+`output/terrain_lodN.usdc`) et sa normal map (étape 4). Pour chaque couple N:S de
+`RTIN` (défaut `30:20`), il construit aussi le maillage adaptatif
+`output/terrain_lodN_rtinS.usdc` (`tif_to_usd.py --rtin S`, voir plus bas), variant
+`lodN_rtinS`, sans normal map. Il écrit enfin la racine `output/kerguelen.usda`
+(`assemble_usd.py`) :
 
 ```
 /Kerguelen                 defaultPrim
-  variantSet lod      = lod30 | lod60 | lod120 (défaut) | lod600
+  variantSet lod      = lod30 | lod60 | lod120 (défaut) | lod600 | lod30_rtin20
   variantSet textures = tex30m (défaut) | tex10m | tex7m5    (selon les fichiers présents)
-  Terrain                  payload @./terrain_lodN.usdc@</Kerguelen/terrain> (variant lod)
+  Terrain                  payload @./terrain_<variant>.usdc@</Kerguelen/terrain> (variant lod)
     kerguelen:resolution   N
+    kerguelen:rtinMaxError S (variants RTIN)
     material:binding       → Looks/Terrain
   Looks/Terrain            Material UsdPreviewSurface (voir ci-dessous)
   Names                    référence @./kerguelen_names.usda@ (étape 8), si le fichier existe
@@ -186,7 +191,9 @@ Points à connaître :
   des triangles ;
 - la **normal map** des LOD est calculée pour la grille : sur les grands triangles
   du RTIN, les normales interpolées diffèrent, la normal map n'est donc qu'approchée ;
-- pas encore de variant `lod` RTIN dans `kerguelen.usda`.
+- variants `lodN_rtinS` dans `kerguelen.usda` (`build_lods.sh`, variable `RTIN`),
+  sans normal map pour la raison ci-dessus ; dans Blender : `build_scene.py -- --lod
+  30_rtin20`.
 
 ## 4. Normal map
 
