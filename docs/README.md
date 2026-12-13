@@ -7,12 +7,12 @@ précédentes. L'ordre dans lequel les scripts se lancent est un autre sujet (vo
 | Page | Question | Contenu |
 |---|---|---|
 | [01-mnt.md](01-mnt.md) | D'où vient le relief ? | Copernicus, projection locale, emprise et grilles, défauts du MNT |
-| [02-maillage.md](02-maillage.md) | Comment le MNT devient un maillage ? | maillages USD et LOD, RTIN, matériau, normal map (en cours de découpage en 02, 03, 04 et 07) |
-| 03-rtin.md *(à venir)* | Comment simplifier sans perdre le relief ? | maillage adaptatif RTIN |
-| 04-normal-map.md *(à venir)* | Comment remettre le détail perdu ? | normal map |
+| [02-maillage.md](02-maillage.md) | Comment le MNT devient un maillage ? | sommets et UV, découpe de la côte, LOD |
+| [03-rtin.md](03-rtin.md) | Comment simplifier sans perdre le relief ? | maillage adaptatif RTIN *(à réécrire)* |
+| [04-normal-map.md](04-normal-map.md) | Comment remettre le détail perdu ? | normal map *(à réécrire)* |
 | [05-textures.md](05-textures.md) | Comment colorer l'île ? | couches dérivées, splat map, albedo, UDIM, calibrage sur MODIS |
 | [06-osm.md](06-osm.md) | Où sont les noms, glaciers et lacs ? | OpenStreetMap : toponymes, glaciers, lacs, noms dans l'USD |
-| 07-usd.md *(à venir)* | Comment tout est rangé dans l'USD ? | racine, variants, payloads, matériau |
+| [07-usd.md](07-usd.md) | Comment tout est rangé dans l'USD ? | racine, variants, payloads, matériau *(à réécrire)* |
 | [08-blender.md](08-blender.md) | Comment s'en servir dans Blender ? | scène Blender reconstruite par script |
 | [09-godot.md](09-godot.md) | Comment se balader dans Godot ? | export glTF, projet Godot, caméra, HUD, noms de lieux |
 

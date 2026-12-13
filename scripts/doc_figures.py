@@ -330,6 +330,199 @@ def fig_mnt_lacs():
     return fig
 
 
+# --- page 02-maillage.md --------------------------------------------------
+
+BLUE = "#257de0"
+ORANGE = "#f47230"
+LAND_FILL = "#e7e1d3"
+
+
+def usd_mesh(path):
+    """Points (x, y nord, altitude) et liste des faces d'un maillage terrain USD."""
+    from pxr import Usd, UsdGeom
+    stage = Usd.Stage.Open(str(path))
+    mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/Kerguelen/terrain"))
+    p = np.asarray(mesh.GetPointsAttr().Get(), dtype=np.float64)
+    counts = np.asarray(mesh.GetFaceVertexCountsAttr().Get())
+    idx = np.asarray(mesh.GetFaceVertexIndicesAttr().Get())
+    xyz = np.stack([p[:, 0], -p[:, 2], p[:, 1]], axis=1)  # USD → (est, nord, haut)
+    return xyz, counts, idx
+
+
+def faces_in_box(xyz, counts, idx, box):
+    """Polygones (listes de (x, y) en km) dont le premier sommet est dans box (m)."""
+    x0, x1, y0, y1 = box
+    starts = np.r_[0, np.cumsum(counts)[:-1]]
+    first = idx[starts]
+    inside = ((xyz[first, 0] >= x0) & (xyz[first, 0] <= x1)
+              & (xyz[first, 1] >= y0) & (xyz[first, 1] <= y1))
+    polys = []
+    for s, n in zip(starts[inside], counts[inside]):
+        v = idx[s:s + n]
+        polys.append(xyz[v, :2] / 1000)
+    return polys
+
+
+def synthetic_island(rows=7, cols=9):
+    """Petit relief en dôme coupé par la mer, pour les schémas de côte."""
+    j, i = np.mgrid[0:rows, 0:cols].astype(float)
+    h = 9 - 0.55 * ((i - 3.2) ** 2 + 1.6 * (j - 3.0) ** 2) ** 0.9 + 1.5 * np.sin(i * 1.3)
+    return h
+
+
+@figure("maillage", "maillage_grille", fmt="png")
+def fig_maillage_grille():
+    """Schéma : pixels, sommets au centre, quads, UV bord à bord."""
+    rows, cols = 4, 6
+    rng = np.random.default_rng(3)
+    h = (40 + 30 * np.add.outer(np.arange(rows), np.arange(cols)) / 6
+         + rng.integers(0, 15, (rows, cols)))
+    fig, ax = plt.subplots(figsize=(8.5, 5), layout="constrained")
+    # pixels
+    for j in range(rows):
+        for i in range(cols):
+            ax.add_patch(plt.Rectangle((i, rows - 1 - j), 1, 1, fc="#f4f1ea",
+                                       ec="#c9c2b2", lw=0.8))
+            ax.text(i + 0.5, rows - 1 - j + 0.22, f"{h[j, i]:.0f} m", ha="center",
+                    fontsize=7.5, color=MUTED)
+    # quads entre centres
+    for j in range(rows - 1):
+        for i in range(cols - 1):
+            ax.add_patch(plt.Rectangle((i + 0.5, rows - 1 - j - 0.5), 1, 1,
+                                       fill=False, ec=BLUE, lw=1.4))
+    cj, ci = np.mgrid[0:rows, 0:cols]
+    ax.plot(ci.ravel() + 0.5, rows - 1 - cj.ravel() + 0.5, "o", color=BLUE, ms=6,
+            mec="white", mew=1)
+    # un quad mis en avant
+    ax.add_patch(plt.Rectangle((2.5, 1.5), 1, 1, fc=BLUE, alpha=0.18, ec="none"))
+    ax.text(3.0, 2.0, "1 quad", ha="center", va="center", fontsize=8, color=BLUE)
+    # emprise et UV
+    ax.add_patch(plt.Rectangle((0, 0), cols, rows, fill=False, ec=TEXT, lw=1.6))
+    ax.annotate("", (cols, -0.45), (0, -0.45),
+                arrowprops=dict(arrowstyle="<->", color=TEXT, lw=1))
+    ax.text(0, -0.65, "u = 0", ha="center", va="top", fontsize=8, color=TEXT)
+    ax.text(cols, -0.65, "u = 1", ha="center", va="top", fontsize=8, color=TEXT)
+    ax.text(0.6, -0.2, "premier sommet : u = 0,5 / cols", ha="left", va="center",
+            fontsize=8, color=BLUE)
+    ax.plot([0.5, 0.5], [-0.3, 0.5], color=BLUE, lw=0.8, ls=":")
+    ax.annotate("", (cols + 0.45, rows), (cols + 0.45, 0),
+                arrowprops=dict(arrowstyle="<->", color=TEXT, lw=1))
+    ax.text(cols + 0.6, 0, "v = 0", va="center", fontsize=8, color=TEXT)
+    ax.text(cols + 0.6, rows, "v = 1 (nord)", va="center", fontsize=8, color=TEXT)
+    # légende
+    ax.text(0, rows + 0.35, "pixel du MNT (une altitude)", fontsize=8.5,
+            color="#9a9180")
+    ax.plot(3.2, rows + 0.43, "o", color=BLUE, ms=6, mec="white", mew=1)
+    ax.text(3.35, rows + 0.35, "sommet = centre du pixel", fontsize=8.5, color=BLUE)
+    ax.set_xlim(-0.5, cols + 1.8)
+    ax.set_ylim(-1.1, rows + 0.8)
+    ax.set_aspect(1)
+    bare(ax)
+    return fig
+
+
+def _coast_mesh(h, sea_level=1.0):
+    """Maillage de tif_to_usd.build_mesh sur un petit tableau, en coordonnées pixel."""
+    from rasterio.transform import Affine
+    import tif_to_usd
+    rows = h.shape[0]
+    tr = Affine(1, 0, 0, 0, -1, rows)       # x = i + 0,5 ; y nord = rows − j − 0,5
+    pts, counts, idx, _, _ = tif_to_usd.build_mesh(
+        h, np.ones_like(h, bool), tr, sea_level, 1.0, 1)
+    xy = np.stack([pts[:, 0], -pts[:, 2]], axis=1)
+    starts = np.r_[0, np.cumsum(counts)[:-1]]
+    return xy, [idx[s:s + n] for s, n in zip(starts, counts)], pts[:, 1]
+
+
+@figure("maillage", "maillage_cote", fmt="png")
+def fig_maillage_cote():
+    """Schéma : côte en marches d'escalier, puis cellules découpées au niveau de la mer."""
+    from matplotlib.collections import PolyCollection
+    h = synthetic_island()
+    rows, cols = h.shape
+    cx, cy = np.meshgrid(np.arange(cols) + 0.5, rows - np.arange(rows) - 0.5)
+    land = h > 1.0
+    xy, faces, z = _coast_mesh(h)
+
+    fig, axs = plt.subplots(1, 2, figsize=(10, 4.6), layout="constrained")
+    for ax, cut in zip(axs, (False, True)):
+        ax.add_patch(plt.Rectangle((0, 0), cols, rows, fc=SEA, ec="none"))
+        if cut:
+            polys = [xy[f] for f in faces]
+            quads = [p for p, f in zip(polys, faces) if len(f) == 4
+                     and np.all(z[f] > 1.0)]
+            coast = [p for p, f in zip(polys, faces) if not (len(f) == 4
+                     and np.all(z[f] > 1.0))]
+        else:
+            quads, coast = [], []
+            for j in range(rows - 1):
+                for i in range(cols - 1):
+                    if land[j:j + 2, i:i + 2].all():
+                        quads.append([(i + .5, rows - j - .5), (i + .5, rows - j - 1.5),
+                                      (i + 1.5, rows - j - 1.5), (i + 1.5, rows - j - .5)])
+        ax.add_collection(PolyCollection(quads, fc=LAND_FILL, ec=BLUE, lw=1.1))
+        if coast:
+            ax.add_collection(PolyCollection(coast, fc="#f3d9c6", ec=ORANGE, lw=1.1))
+        ax.contour(cx, cy, h, levels=[1.0], colors=[TEXT], linewidths=1,
+                   linestyles="--")
+        ax.plot(cx[land], cy[land], "o", color=BLUE, ms=5, mec="white", mew=0.8)
+        ax.plot(cx[~land], cy[~land], "o", color="#9fb6c6", ms=4, mec="white", mew=0.8)
+        if cut:
+            new = np.abs(z - 1.0) < 1e-6
+            ax.plot(xy[new, 0], xy[new, 1], "o", color="#c0392b", ms=5, mec="white",
+                    mew=0.8)
+        ax.set_xlim(0, cols)
+        ax.set_ylim(0, rows)
+        ax.set_aspect(1)
+        bare(ax)
+    axs[0].set_title("Quads entiers seulement : la côte en marches d'escalier")
+    axs[1].set_title("Cellules du littoral découpées au niveau de la mer")
+    from matplotlib.lines import Line2D
+    handles = [
+        Line2D([], [], ls="", marker="o", color=BLUE, mec="white", label="sommet à terre"),
+        Line2D([], [], ls="", marker="o", color="#9fb6c6", mec="white", label="sommet en mer"),
+        Line2D([], [], ls="", marker="o", color="#c0392b", mec="white",
+               label="sommet de côte (interpolé, partagé)"),
+        Line2D([], [], color=TEXT, ls="--", lw=1, label="altitude = 1 m (vraie côte)"),
+        plt.Rectangle((0, 0), 1, 1, fc="#f3d9c6", ec=ORANGE, label="polygone de côte"),
+    ]
+    fig.legend(handles=handles, loc="outside lower center", ncol=5, frameon=False,
+               fontsize=8)
+    return fig
+
+
+LOD_ZONE = (-1500.0, -32500.0)      # côte au sud du mont Ross : relief et fjord
+
+
+@figure("maillage", "maillage_lods")
+def fig_maillage_lods():
+    """Fil de fer des LOD 600, 120, 60 et 30 m sur le même carré de 2,4 km."""
+    from matplotlib.collections import PolyCollection
+    x, y = LOD_ZONE
+    half = 1200
+    box = (x - half, x + half, y - half, y + half)
+    win = window_m(x, y, 2 * half, 30)
+    h = read_dem(PROC / "kerguelen_local_30.tif", window=win)
+    relief = shaded_relief(h, 30)
+    ext = km_extent(win, 30)
+    out = ROOT / "output"
+    fig, axs = plt.subplots(1, 4, figsize=(12, 3.5), layout="constrained")
+    for ax, res in zip(axs, (600, 120, 60, 30)):
+        xyz, counts, idx = usd_mesh(out / f"terrain_lod{res}.usdc")
+        margin = res * 2
+        polys = faces_in_box(xyz, counts, idx, (box[0] - margin, box[1] + margin,
+                                                box[2] - margin, box[3] + margin))
+        ax.imshow(relief, extent=ext, interpolation="bilinear")
+        ax.add_collection(PolyCollection(polys, fc="none", ec="#1b3f6b",
+                                         lw=0.7 if res >= 120 else 0.35))
+        ax.set_xlim(ext[0], ext[1])
+        ax.set_ylim(ext[2], ext[3])
+        ax.set_title(f"LOD {res} m")
+        bare(ax)
+    scalebar(axs[3], 1, ext[1] - 1.15, ext[2] + 0.12)
+    return fig
+
+
 # --- programme ------------------------------------------------------------
 
 def main(argv=None):
