@@ -14,14 +14,18 @@ const ENTRIES := [
 	[["Clic gauche"], "Reprendre la souris"],
 	[[], ""],
 	[["toggle_help"], "Afficher / cacher cette aide"],
-	[["toggle_labels_all"], "Afficher / cacher tous les noms"],
+	[["toggle_labels_all"], "Afficher / cacher les noms, la minimap et l'aide"],
 	[["toggle_hud"], "HUD et barre des familles"],
 	[["toggle_places"], "Menu des lieux (recherche, filtres)"],
 	[["toggle_labels_peaks", "toggle_labels_land"], "Une famille de noms (voir la barre en haut à droite)"],
 ]
 const KEY_COLOR := Color(1.0, 0.85, 0.45)  # touches en jaune pâle, descriptions en blanc
 
+@export var labels: PlaceLabels   ## F2 (tous les noms) cache aussi l'aide
+
 @onready var grid: GridContainer = %Grid
+# état de l'aide (F1) au moment où F2 a tout caché, rétabli quand F2 réaffiche
+var _visible_before_hide := true
 
 
 func keys_text(actions: Array) -> String:
@@ -48,6 +52,16 @@ func _ready() -> void:
 	for entry in ENTRIES:
 		add_label(keys_text(entry[0]), KEY_COLOR)
 		add_label(entry[1])
+	if labels:
+		labels.all_visibility_changed.connect(_on_all_visibility_changed)
+
+
+func _on_all_visibility_changed(shown: bool) -> void:
+	if shown:
+		visible = _visible_before_hide
+	else:
+		_visible_before_hide = visible
+		visible = false
 
 
 func _unhandled_input(event: InputEvent) -> void:

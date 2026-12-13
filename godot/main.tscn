@@ -279,8 +279,9 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_1bvp3")
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Help" type="CanvasLayer" parent="." unique_id=784263485]
+[node name="Help" type="CanvasLayer" parent="." unique_id=784263485 node_paths=PackedStringArray("labels")]
 script = ExtResource("6_help")
+labels = NodePath("../Locations")
 
 [node name="MarginContainer" type="MarginContainer" parent="Help" unique_id=1230282489]
 anchors_preset = 2
@@ -363,9 +364,10 @@ text = "Y aller"
 layout_mode = 2
 text = "Fermer"
 
-[node name="MiniMap" type="CanvasLayer" parent="." unique_id=1804784355 node_paths=PackedStringArray("camera")]
+[node name="MiniMap" type="CanvasLayer" parent="." unique_id=1804784355 node_paths=PackedStringArray("camera", "labels")]
 script = ExtResource("16_074og")
 camera = NodePath("../FlyCamera")
+labels = NodePath("../Locations")
 
 [node name="MarginContainer" type="MarginContainer" parent="MiniMap" unique_id=1402831593]
 anchors_preset = 3

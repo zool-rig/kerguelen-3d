@@ -132,7 +132,7 @@ les nuages sautent alors d'environ 30 km.
 | molette | vitesse × 1,25 ou ÷ 1,25 |
 | Échap / clic | libérer / reprendre la souris |
 | F1 | aide des commandes |
-| F2 | tous les noms |
+| F2 | tous les noms, la minimap et l'aide |
 | F3 | HUD et barre des familles |
 | `&` … `à` | une famille de noms (rangée des chiffres) |
 | Tab | menu des lieux |
@@ -148,7 +148,8 @@ illisible, c'est la **distance d'affichage**, propre à chaque famille : de 60 k
 îles à 6 km pour les rivières. Pour les sommets, elle dépend de l'altitude : de 5 km
 (sommet de 200 m) à 60 km (1 400 m et plus). Au-delà, le nom s'estompe puis disparaît.
 
-On peut aussi cacher une famille entière (touches `&` à `à`) ou tous les noms (F2). La
+On peut aussi cacher une famille entière (touches `&` à `à`) ou tous les noms (F2, qui
+cache aussi la minimap et l'aide, pour un écran épuré). La
 barre en haut à droite montre l'état de chaque famille (œil ouvert ou fermé) :
 
 | `&` | `é` | `"` | `'` | `(` | `-` | `è` | `_` | `ç` | `à` |
