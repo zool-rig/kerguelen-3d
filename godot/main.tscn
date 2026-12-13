@@ -13,8 +13,11 @@
 [ext_resource type="Shader" uid="uid://gpalg7c87rms" path="res://shaders/marker_pin.gdshader" id="10_pin"]
 [ext_resource type="Texture2D" uid="uid://s046o4xsfmvx" path="res://assets/terrain/kerguelen_sea_dist.png" id="14_seadist"]
 [ext_resource type="Shader" uid="uid://bkfshesaucbkw" path="res://shaders/clouds.gdshader" id="15_clouds"]
+[ext_resource type="Script" uid="uid://oomeqnri3d2v" path="res://scripts/mini_map.gd" id="16_074og"]
 [ext_resource type="Shader" uid="uid://c3djaiaqwnlc8" path="res://shaders/cloud_shadows.gdshader" id="16_cloud_shadows"]
+[ext_resource type="Texture2D" uid="uid://dc6fkl7ppyeqd" path="res://assets/terrain/kerguelen_minimap.png" id="17_074og"]
 [ext_resource type="Script" uid="uid://cdorbnlrtc005" path="res://scripts/clouds.gd" id="17_clouds_script"]
+[ext_resource type="Texture2D" uid="uid://c5t63a3b7cp6u" path="res://assets/icons/player.png" id="18_cegan"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.32, 0.45, 0.62, 1)
@@ -372,3 +375,35 @@ mesh = SubResource("marker_beam_mesh")
 [node name="PinMesh" type="MeshInstance3D" parent="Marker/Pin" unique_id=184266056]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
 mesh = SubResource("marker_pin_mesh")
+
+[node name="MiniMap" type="CanvasLayer" parent="." unique_id=1804784355 node_paths=PackedStringArray("camera")]
+script = ExtResource("16_074og")
+camera = NodePath("../FlyCamera")
+
+[node name="MarginContainer" type="MarginContainer" parent="MiniMap" unique_id=1402831593]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="PanelContainer" type="PanelContainer" parent="MiniMap/MarginContainer" unique_id=1617358314]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_1bvp3")
+
+[node name="TextureRect" type="TextureRect" parent="MiniMap/MarginContainer/PanelContainer" unique_id=991814871]
+texture_filter = 5
+custom_minimum_size = Vector2(231, 250)
+layout_mode = 2
+texture = ExtResource("17_074og")
+expand_mode = 1
+
+[node name="Player" type="Sprite2D" parent="MiniMap/MarginContainer/PanelContainer/TextureRect" unique_id=221730281]
+scale = Vector2(0.18, 0.18)
+texture = ExtResource("18_cegan")
