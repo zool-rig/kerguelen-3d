@@ -1630,6 +1630,204 @@ def fig_osm_lacs():
     return fig
 
 
+# --- page 07-usd.md -------------------------------------------------------
+
+STORM_VIEW = dict(target=(-1000.0, -28000.0, 700.0), elevation=30.0, distance=14000.0)
+
+
+def storm_render(name, lod, textures, width=900, view=STORM_VIEW):
+    """Rendu Storm (usdrecord) de kerguelen.usda avec une sélection de variants.
+
+    Un calque temporaire sous-calque la racine, change les sélections, désactive les
+    noms et ajoute une caméra au sud, un soleil du nord-ouest et une lumière d'appoint.
+    Storm (usdrecord 25.8) veut des intensités ~10⁴ fois plus fortes que prévu, et
+    ses ombres font des taches sur un terrain de cette taille : ombres coupées.
+    Un DomeLight sans texture n'éclaire rien, d'où la seconde lumière directionnelle."""
+    import subprocess
+    import tempfile
+    x, y, z = view["target"]
+    el = np.radians(view["elevation"])
+    d = view["distance"]
+    cam = (x, z + d * np.sin(el), -y + d * np.cos(el))     # USD : (est, haut, −nord)
+    out = RAW_RENDERS / f"{name}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    layer = f"""#usda 1.0
+(
+    defaultPrim = "Kerguelen"
+    metersPerUnit = 1
+    upAxis = "Y"
+    subLayers = [@{(ROOT / 'output' / 'kerguelen.usda').as_posix()}@]
+)
+
+over "Kerguelen" (
+    variants = {{
+        string lod = "{lod}"
+        string textures = "{textures}"
+    }}
+)
+{{
+    over "Names" (active = false) {{}}
+}}
+
+def Camera "Cam"
+{{
+    float focalLength = 35
+    float2 clippingRange = (10, 200000)
+    double3 xformOp:translate = ({cam[0]}, {cam[1]}, {cam[2]})
+    float3 xformOp:rotateXYZ = ({-view['elevation']}, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+}}
+
+def DistantLight "Sun"
+{{
+    float inputs:intensity = 22000
+    bool inputs:shadow:enable = false
+    float3 xformOp:rotateXYZ = (-40, -135, 0)
+    uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+}}
+
+def DistantLight "Fill"
+{{
+    float inputs:intensity = 7000
+    bool inputs:shadow:enable = false
+    color3f inputs:color = (0.75, 0.85, 1.0)
+    float3 xformOp:rotateXYZ = (-60, 45, 0)
+    uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+}}
+"""
+    with tempfile.NamedTemporaryFile("w", suffix=".usda", delete=False) as f:
+        f.write(layer)
+    cmd = (f"source ~/usd_root/scripts/set_usd_env.sh >/dev/null && "
+           f"python3.12 ~/usd_root/bin/usdrecord --disableCameraLight --camera /Cam "
+           f"--imageWidth {width} {f.name} {out}")
+    subprocess.run(["bash", "-c", cmd], check=True, capture_output=True)
+    Path(f.name).unlink()
+    return out
+
+
+@figure("usd", "usd_variants")
+def fig_usd_variants():
+    """Rendus Storm du même fichier avec quatre sélections de variants."""
+    panels = [("600", "tex30m", "lod = lod600, textures = tex30m"),
+              ("120", "tex30m", "lod = lod120, textures = tex30m"),
+              ("30_rtin20_c60", "tex30m", "lod = lod30_rtin20_c60, textures = tex30m"),
+              ("30_rtin20_c60", "tex10m", "lod = lod30_rtin20_c60, textures = tex10m")]
+    ims = []
+    for lod, tex, _ in panels:
+        path = storm_render(f"storm_lod{lod}_{tex}", f"lod{lod}", tex)
+        ims.append(plt.imread(path))
+    h, w = ims[0].shape[:2]
+    fig, axs = plt.subplots(2, 2, figsize=(11, 11 * h / w + 0.7), layout="constrained")
+    for ax, im, (_, _, label) in zip(axs.ravel(), ims, panels):
+        ax.imshow(im[..., :3])
+        ax.set_title(label, fontsize=9, family="monospace")
+        bare(ax)
+    return fig
+
+
+def _box(ax, x, y, w, h, text, fc="#ffffff", ec="#888888", fs=8.5, mono=True, bold=False):
+    from matplotlib.patches import FancyBboxPatch
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.08",
+                                fc=fc, ec=ec, lw=1))
+    ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", fontsize=fs,
+            family="monospace" if mono else None, weight="bold" if bold else None,
+            color=TEXT)
+
+
+def _arrow(ax, p0, p1, color=MUTED, text=None, style="-|>", ls="-"):
+    ax.annotate("", p1, p0, arrowprops=dict(arrowstyle=style, color=color, lw=1.2, ls=ls,
+                                            shrinkA=2, shrinkB=2))
+    if text:
+        ax.text((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2 + 0.12, text, ha="center",
+                fontsize=7.5, color=color, style="italic")
+
+
+@figure("usd", "usd_fichiers", fmt="png")
+def fig_usd_fichiers():
+    """Schéma : la racine kerguelen.usda et les fichiers qu'elle assemble."""
+    fig, ax = plt.subplots(figsize=(11, 5.6), layout="constrained")
+    VAR_LOD, VAR_TEX, COMMON = "#e8f0fb", "#fdebd9", "#f2f2f2"
+    # racine
+    _box(ax, 3.6, 2.2, 3.4, 2.6, "", fc="#fafafa", ec=TEXT)
+    ax.text(5.3, 4.55, "kerguelen.usda", ha="center", fontsize=10, weight="bold",
+            family="monospace", color=TEXT)
+    _box(ax, 3.8, 3.75, 3.0, 0.55, "/Kerguelen  (defaultPrim)", fc=COMMON)
+    _box(ax, 3.8, 3.05, 1.45, 0.55, "variantSet\nlod", fc=VAR_LOD, fs=8)
+    _box(ax, 5.35, 3.05, 1.45, 0.55, "variantSet\ntextures", fc=VAR_TEX, fs=8)
+    _box(ax, 3.8, 2.35, 0.95, 0.55, "Terrain", fc=COMMON, fs=8)
+    _box(ax, 4.82, 2.35, 0.95, 0.55, "Names", fc=COMMON, fs=8)
+    _box(ax, 5.85, 2.35, 0.95, 0.55, "Looks", fc=COMMON, fs=8)
+    # payloads
+    lods = ["terrain_lod30.usdc", "terrain_lod60.usdc", "terrain_lod120.usdc",
+            "terrain_lod600.usdc", "terrain_lod30_rtin20_c60.usdc"]
+    for k, f in enumerate(lods):
+        yk = 4.6 - k * 0.62
+        _box(ax, 0.0, yk, 2.7, 0.5, f, fc=VAR_LOD, fs=7.5)
+        _arrow(ax, (3.8, 2.62), (2.7, yk + 0.25), color=BLUE)
+    ax.text(1.35, 5.25, "payloads (un seul chargé)", ha="center", fontsize=8.5, color=BLUE)
+    # textures et normal map, lues par le matériau
+    tex = [("kerguelen_albedo_30.png", VAR_TEX, ORANGE),
+           ("kerguelen_water_30.png", VAR_TEX, ORANGE),
+           ("udim/kerguelen_{albedo,water}_x3.<UDIM>.png", VAR_TEX, ORANGE),
+           ("udim/kerguelen_{albedo,water}_x4.<UDIM>.png", VAR_TEX, ORANGE),
+           ("kerguelen_normal_30_lodN.png", VAR_LOD, BLUE)]
+    for k, (f, fc, col) in enumerate(tex):
+        yk = 4.6 - k * 0.62 - (0.2 if k == 4 else 0)
+        _box(ax, 7.9, yk, 3.1, 0.5, f, fc=fc, fs=7.5)
+        _arrow(ax, (6.8, 2.62), (7.9, yk + 0.25), color=col)
+    ax.text(9.45, 5.25, "textures du matériau", ha="center", fontsize=8.5, color=TEXT)
+    # noms
+    _box(ax, 3.75, 0.85, 3.1, 0.5, "kerguelen_names.usda", fc=COMMON, fs=7.5)
+    _arrow(ax, (5.3, 2.35), (5.3, 1.35), color=TEXT)
+    ax.text(5.4, 1.8, "référence", fontsize=8, style="italic", color=TEXT)
+    ax.text(5.3, 0.25, "bleu : choisi par le variant lod · orange : par le variant "
+            "textures · gris : commun", ha="center", fontsize=8, color=MUTED)
+    ax.set_xlim(-0.2, 11.2)
+    ax.set_ylim(0, 5.5)
+    ax.axis("off")
+    return fig
+
+
+@figure("usd", "usd_materiau", fmt="png")
+def fig_usd_materiau():
+    """Schéma : le réseau UsdPreviewSurface du terrain."""
+    fig, ax = plt.subplots(figsize=(11, 4.6), layout="constrained")
+    COMMON, VAR_LOD, VAR_TEX = "#f2f2f2", "#e8f0fb", "#fdebd9"
+    _box(ax, 0.0, 2.6, 2.2, 0.75, "StReader\nprimvar st", fc=COMMON)
+    _box(ax, 0.0, 0.9, 2.2, 0.75, "UdimSt\nprimvar st_x3 / st_x4", fc=VAR_TEX, fs=8)
+    _box(ax, 3.4, 3.4, 2.6, 0.75, "Albedo\nUsdUVTexture, sRGB", fc=VAR_TEX, fs=8)
+    _box(ax, 3.4, 2.2, 2.6, 0.95, "Water\nUsdUVTexture, raw\nscale −0,85 · bias 0,9",
+         fc=VAR_TEX, fs=8)
+    _box(ax, 3.4, 0.7, 2.6, 0.95, "Normal\nUsdUVTexture, raw\nscale 2 · bias −1",
+         fc=VAR_LOD, fs=8)
+    _box(ax, 7.6, 1.2, 2.8, 2.6, "", fc="#fafafa", ec=TEXT)
+    ax.text(9.0, 3.5, "Surface", ha="center", fontsize=9.5, weight="bold", color=TEXT)
+    ax.text(9.0, 3.2, "UsdPreviewSurface", ha="center", fontsize=8, family="monospace",
+            color=MUTED)
+    for yy, port in ((2.75, "diffuseColor"), (2.2, "roughness"), (1.65, "normal")):
+        ax.text(7.75, yy, "● " + port, fontsize=8, family="monospace", color=TEXT,
+                va="center")
+    ax.text(7.75, 1.35, "  metallic = 0", fontsize=8, family="monospace", color=MUTED,
+            va="center")
+    _arrow(ax, (2.2, 2.98), (3.4, 3.7), text="st")
+    _arrow(ax, (2.2, 2.98), (3.4, 2.7))
+    _arrow(ax, (2.2, 2.98), (3.4, 1.2))
+    _arrow(ax, (2.2, 1.28), (3.4, 3.55), color=ORANGE, ls="--")
+    ax.text(2.55, 1.9, "UDIM : remplace st\npour Albedo et Water", fontsize=7.5,
+            color=ORANGE, style="italic")
+    _arrow(ax, (6.0, 3.77), (7.7, 2.75), text="rgb")
+    _arrow(ax, (6.0, 2.67), (7.7, 2.2), text="r")
+    _arrow(ax, (6.0, 1.17), (7.7, 1.65), text="rgb")
+    ax.text(10.6, 2.2, "rugosité :\nterre 0,9\nlac 0,05", fontsize=8, color=TEXT,
+            va="center")
+    ax.text(5.2, 0.2, "gris : commun · bleu : ajouté par le variant lod · orange : par "
+            "le variant textures (fichiers, UDIM)", ha="center", fontsize=8, color=MUTED)
+    ax.set_xlim(-0.2, 11.6)
+    ax.set_ylim(0, 4.4)
+    ax.axis("off")
+    return fig
+
+
 # --- programme ------------------------------------------------------------
 
 def main(argv=None):
