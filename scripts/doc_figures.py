@@ -1466,6 +1466,170 @@ def fig_tex_modis():
     return fig
 
 
+# --- page 06-osm.md -------------------------------------------------------
+
+FAMILY_FR = {"Peaks": "sommets", "Lakes": "lacs", "Places": "lieux habités",
+             "Rivers": "rivières", "Sea": "mer (baies, fjords…)", "Islands": "îles",
+             "Coast": "côte (caps, plages…)", "Relief": "relief (cols, crêtes…)",
+             "Glaciers": "glaciers", "Land": "milieux (prairies, tourbières)"}
+
+
+def _names():
+    import csv
+    from names_to_usd import FAMILY_OF
+    rows = list(csv.DictReader(open(PROC / "osm" / "names.csv", encoding="utf-8")))
+    for r in rows:
+        r["family"] = FAMILY_OF.get(r["kind"], "Other")
+        r["x"], r["y"] = float(r["x"]), float(r["y"])
+    x0, y0, x1, y1 = EXTENT
+    return [r for r in rows if x0 <= r["x"] <= x1 and y0 <= r["y"] <= y1]
+
+
+def _island_bg(dec=8):
+    z = read_dem(PROC / "kerguelen_local_120.tif", decimate=dec // 4 if dec >= 4 else 1)
+    img = np.ones(z.shape + (3,))
+    img[z > 1] = matplotlib.colors.to_rgb("#dcd6c8")
+    img[~(z > 1)] = matplotlib.colors.to_rgb("#eef3f6")
+    return img
+
+
+@figure("osm", "osm_familles")
+def fig_osm_familles():
+    """Les toponymes OSM, une carte par famille."""
+    rows = _names()
+    bg = _island_bg()
+    ext = [e / 1000 for e in (EXTENT[0], EXTENT[2], EXTENT[1], EXTENT[3])]
+    fams = sorted(FAMILY_FR, key=lambda f: -sum(r["family"] == f for r in rows))
+    fig, axs = plt.subplots(2, 5, figsize=(13, 6.2), layout="constrained")
+    for ax, fam in zip(axs.ravel(), fams):
+        pts = np.array([(r["x"], r["y"]) for r in rows if r["family"] == fam]) / 1000
+        ax.imshow(bg, extent=ext)
+        ax.plot(pts[:, 0], pts[:, 1], "o", ms=2.6, color="#1b3f6b", mec="none")
+        ax.set_title(f"{FAMILY_FR[fam]} : {len(pts)}", fontsize=9)
+        ax.set_xlim(-75, 75)
+        ax.set_ylim(-50, 80)
+        bare(ax)
+    return fig
+
+
+NAMES_ZONE = (-11000.0, -19500.0)    # nord-ouest du mont Ross
+
+
+@figure("osm", "osm_noms")
+def fig_osm_noms():
+    """Les noms sur le relief (sans les rivières), carré de 20 km au nord du mont Ross."""
+    x, y = NAMES_ZONE
+    size = 20000
+    win = window_m(x, y, size, 30)
+    ext = km_extent(win, 30)
+    h = read_dem(PROC / "kerguelen_local_30.tif", window=win)
+    rows = [r for r in _names() if abs(r["x"] - x) < size / 2 - 300
+            and abs(r["y"] - y) < size / 2 - 300 and r["family"] != "Rivers"]
+    marker = {"Peaks": "^", "Lakes": "o", "Places": "s", "Rivers": "o", "Sea": "o",
+              "Islands": "o", "Coast": "o", "Relief": "v", "Glaciers": "*", "Land": "o"}
+    color = {"Peaks": TEXT, "Lakes": BLUE, "Rivers": BLUE, "Glaciers": "#5dade2",
+             "Places": RED}
+    fig, ax = plt.subplots(figsize=(9, 9), layout="constrained")
+    ax.imshow(shaded_relief(h, 30), extent=ext, interpolation="bilinear")
+    for r in rows:
+        px, py = r["x"] / 1000, r["y"] / 1000
+        c = color.get(r["family"], "#555555")
+        ax.plot(px, py, marker[r["family"]], ms=6 if r["family"] != "Glaciers" else 9,
+                color=c, mec="white", mew=0.8)
+        ax.annotate(r["name"], (px, py), xytext=(4, 3), textcoords="offset points",
+                    fontsize=7, color=TEXT, style="italic" if c == BLUE else "normal",
+                    bbox=dict(fc="white", ec="none", alpha=0.6, pad=0.6))
+    from matplotlib.lines import Line2D
+    fig.legend(handles=[Line2D([], [], ls="", marker="^", color=TEXT, mec="white", label="sommet"),
+                       Line2D([], [], ls="", marker="o", color=BLUE, mec="white", label="lac"),
+                       Line2D([], [], ls="", marker="s", color=RED, mec="white",
+                              label="lieu (cabane, site)"),
+                       Line2D([], [], ls="", marker="*", color="#5dade2", mec="white", ms=9,
+                              label="glacier"),
+                       Line2D([], [], ls="", marker="v", color="#555555", mec="white",
+                              label="relief"),
+                       Line2D([], [], ls="", marker="o", color="#555555", mec="white",
+                              label="autre")],
+               loc="outside lower center", ncol=6, fontsize=8.5, frameon=False)
+    scalebar(ax, 2, ext[0] + 0.5, ext[2] + 0.5, color=TEXT)
+    ax.set_xlim(ext[0], ext[1])
+    ax.set_ylim(ext[2], ext[3])
+    bare(ax)
+    return fig
+
+
+@figure("osm", "osm_sommet")
+def fig_osm_sommet():
+    """Altitude d'un sommet : maximum du MNT dans un rayon de 200 m autour du nœud OSM."""
+    x, y = PLACES["Mont Ross"]
+    size = 1500
+    win = window_m(x, y, size, 30)
+    ext = km_extent(win, 30)
+    h = read_dem(PROC / "kerguelen_local_30.tif", window=win)
+    n = h.shape[0]
+    jj, ii = np.mgrid[0:n, 0:n]
+    cx = ext[0] + (ii + 0.5) * 0.03
+    cy = ext[3] - (jj + 0.5) * 0.03
+    near = np.hypot(cx - x / 1000, cy - y / 1000) <= 0.2
+    k = np.argmax(np.where(near, h, -np.inf))
+    mj, mi = divmod(int(k), n)
+    node_h = h[n // 2, n // 2]
+    fig, ax = plt.subplots(figsize=(6.5, 6.2), layout="constrained")
+    ax.imshow(shaded_relief(h, 30), extent=ext, interpolation="bilinear")
+    cs = ax.contour(cx, cy, h, levels=np.arange(1000, 1700, 50), colors="#555555",
+                    linewidths=0.4)
+    ax.add_patch(plt.Circle((x / 1000, y / 1000), 0.2, fill=False, ec=RED, lw=1.2,
+                            ls="--"))
+    ax.plot(x / 1000, y / 1000, "o", color=RED, ms=7, mec="white")
+    ax.annotate(f"nœud OSM « Mont Ross »\nMNT : {node_h:.0f} m", (x / 1000, y / 1000),
+                xytext=(10, -28), textcoords="offset points", fontsize=8.5, color=TEXT,
+                bbox=dict(fc="white", ec="none", alpha=0.8))
+    ax.plot(cx[mj, mi], cy[mj, mi], "^", color=TEXT, ms=9, mec="white")
+    ax.annotate(f"maximum dans 200 m : {h[mj, mi]:.0f} m", (cx[mj, mi], cy[mj, mi]),
+                xytext=(10, 8), textcoords="offset points", fontsize=8.5, color=TEXT,
+                bbox=dict(fc="white", ec="none", alpha=0.8))
+    tj, ti = np.unravel_index(np.nanargmax(h), h.shape)
+    dist = np.hypot(cx[tj, ti] - x / 1000, cy[tj, ti] - y / 1000) * 1000
+    ax.plot(cx[tj, ti], cy[tj, ti], "^", color="white", ms=9, mec=TEXT)
+    ax.annotate(f"sommet du MNT : {h[tj, ti]:.0f} m, à {dist:.0f} m du nœud",
+                (cx[tj, ti], cy[tj, ti]), xytext=(10, -14), textcoords="offset points",
+                fontsize=8.5, color=TEXT, bbox=dict(fc="white", ec="none", alpha=0.8))
+    scalebar(ax, 0.5, ext[0] + 0.1, ext[2] + 0.1, color=TEXT)
+    ax.set_title("courbes de niveau tous les 50 m ; cercle : rayon de recherche de 200 m",
+                 fontsize=9)
+    bare(ax)
+    return fig
+
+
+@figure("osm", "osm_lacs")
+def fig_osm_lacs():
+    """Lacs détectés dans le MNT contre eau douce OSM, sur un carré de 12 km."""
+    x, y = 3000.0, -1000.0
+    win = window_m(x, y, 12000, 30)
+    ext = km_extent(win, 30)
+    h = read_dem(PROC / "kerguelen_local_30.tif", window=win)
+    dem = read_dem(DERIVED / "lakes.tif", window=win) == 1
+    osm = read_dem(DERIVED / "osm_lakes.tif", window=win) == 1
+    land = h > 1
+    dem &= land
+    osm &= land
+    img = shaded_relief(h, 30) * 0.5 + 0.5
+    for mask, col in ((dem & osm, "#2f78c4"), (osm & ~dem, ORANGE), (dem & ~osm, "#9b59b6")):
+        img[mask] = matplotlib.colors.to_rgb(col)
+    px = 0.03 ** 2
+    fig, ax = plt.subplots(figsize=(8, 8), layout="constrained")
+    ax.imshow(img, extent=ext, interpolation="nearest")
+    from matplotlib.patches import Patch
+    ax.legend(handles=[
+        Patch(color="#2f78c4", label=f"les deux : {(dem & osm).sum() * px:.1f} km²"),
+        Patch(color=ORANGE, label=f"OSM seulement : {(osm & ~dem).sum() * px:.1f} km²"),
+        Patch(color="#9b59b6", label=f"MNT seulement : {(dem & ~osm).sum() * px:.1f} km²")],
+        loc="lower left", fontsize=8.5, framealpha=0.9)
+    scalebar(ax, 2, ext[1] - 2.5, ext[2] + 0.4, color=TEXT)
+    bare(ax)
+    return fig
+
+
 # --- programme ------------------------------------------------------------
 
 def main(argv=None):
