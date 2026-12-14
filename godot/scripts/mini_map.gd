@@ -4,7 +4,6 @@ extends CanvasLayer
 ## position de la caméra, flèche orientée selon son cap.
 
 @export var camera: Camera3D
-@export var labels: PlaceLabels   ## F2 (tous les noms) cache aussi la minimap
 
 @onready var map: TextureRect = $MarginContainer/PanelContainer/TextureRect
 @onready var player: Sprite2D = $MarginContainer/PanelContainer/TextureRect/Player
@@ -39,12 +38,11 @@ func map_position(pos: Vector3) -> Vector2:
 
 func _ready() -> void:
 	unmark()
-	if labels:
-		labels.all_visibility_changed.connect(_on_all_visibility_changed)
 
 
-func _on_all_visibility_changed(shown: bool) -> void:
-	visible = shown
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_hud"):   # F3 cache la minimap avec le HUD
+		visible = not visible
 
 
 func _process(_delta: float) -> void:

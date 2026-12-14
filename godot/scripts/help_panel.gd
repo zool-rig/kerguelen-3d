@@ -14,18 +14,17 @@ const ENTRIES := [
 	[["Clic gauche"], "Reprendre la souris"],
 	[[], ""],
 	[["toggle_help"], "Afficher / cacher cette aide"],
-	[["toggle_labels_all"], "Afficher / cacher les noms, la minimap et l'aide"],
-	[["toggle_hud"], "HUD et barre des familles"],
+	[["toggle_labels_all"], "Afficher / cacher tous les noms"],
+	[["toggle_hud"], "HUD, barre des familles, aide et minimap"],
 	[["toggle_places"], "Menu des lieux (recherche, filtres)"],
 	[["toggle_labels_peaks", "toggle_labels_land"], "Une famille de noms (voir la barre en haut à droite)"],
 ]
 const KEY_COLOR := Color(1.0, 0.85, 0.45)  # touches en jaune pâle, descriptions en blanc
 
-@export var labels: PlaceLabels   ## F2 (tous les noms) cache aussi l'aide
-
 @onready var grid: GridContainer = %Grid
-# état de l'aide (F1) au moment où F2 a tout caché, rétabli quand F2 réaffiche
-var _visible_before_hide := true
+# F3 cache l'aide et la rétablit selon le dernier choix de F1 (_wanted)
+var _wanted := true
+var _hud_shown := true
 
 
 func keys_text(actions: Array) -> String:
@@ -52,19 +51,14 @@ func _ready() -> void:
 	for entry in ENTRIES:
 		add_label(keys_text(entry[0]), KEY_COLOR)
 		add_label(entry[1])
-	if labels:
-		labels.all_visibility_changed.connect(_on_all_visibility_changed)
-
-
-func _on_all_visibility_changed(shown: bool) -> void:
-	if shown:
-		visible = _visible_before_hide
-	else:
-		_visible_before_hide = visible
-		visible = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_help"):
+		# F1 affiche ou cache l'aide, même quand F3 a caché le reste de l'interface
 		visible = not visible
+		_wanted = visible
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("toggle_hud"):
+		_hud_shown = not _hud_shown   # pas set_input_as_handled : le HUD et la barre écoutent aussi
+		visible = _wanted and _hud_shown
