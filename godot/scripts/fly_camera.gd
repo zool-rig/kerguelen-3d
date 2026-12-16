@@ -7,12 +7,13 @@ extends Camera3D
 @export var speed := 500.0        ## m/s
 @export var speed_multiplier := 1.0
 @export var mouse_sensitivity := 0.002   ## radians par pixel
+@export var terrain: Terrain
 
 const SPEED_MULTIPLIER_FACTOR := 1.25
 const MIN_SPEED_MULTIPLIER := 0.01
 const MAX_SPEED_MULTIPLIER := 100.0
 
-const MIN_ALTITUDE := 2.0
+const MIN_ALTITUDE_OFFSET := 5.0
 const MAX_ALTITUDE := 100000.0
 
 ## fly_to : distance horizontale d'arrêt avant le lieu, en m. Doit rester supérieure à
@@ -40,6 +41,7 @@ var _to_heading := 0.0
 var _from_pitch := 0.0
 var _to_pitch := 0.0
 var _bump := 0.0
+
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -86,7 +88,8 @@ func _process(delta: float) -> void:
 	var world_dir := global_basis * local_dir + Vector3.UP * vertical
 	world_dir = world_dir.limit_length(1.0)
 	position += world_dir * speed * speed_multiplier * delta
-	position.y = clampf(position.y, MIN_ALTITUDE, MAX_ALTITUDE)
+	var floor_y := CameraUtils.min_altitude(terrain, position, MIN_ALTITUDE_OFFSET)
+	position.y = clampf(position.y, floor_y, MAX_ALTITUDE)
 
 
 ## Vole jusqu'à un point d'observation de `target` (STOP_DISTANCE avant, STOP_HEIGHT
@@ -136,6 +139,8 @@ func stop_flight() -> void:
 func _fly_step(t: float) -> void:
 	var pos := _from_pos.lerp(_to_pos, t)
 	pos.y += 4.0 * t * (1.0 - t) * _bump
+	# au départ d'une vallée, la trajectoire peut traverser une pente raide
+	pos.y = maxf(pos.y, CameraUtils.min_altitude(terrain, pos, MIN_ALTITUDE_OFFSET))
 	global_position = pos
 	# cap : vers la cible dès le début ; tangage : rejoint la plongée finale en fin de vol
 	rotation.y = lerp_angle(_from_heading, _to_heading, smoothstep(0.0, 0.5, t))

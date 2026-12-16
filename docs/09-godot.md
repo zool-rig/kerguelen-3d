@@ -15,6 +15,7 @@ commandes se lancent depuis la racine du dépôt.
 blender -b --python scripts/export_gltf.py      # → godot/assets/terrain/kerguelen_lod120.glb (81 Mo, ~15 s)
 .venv/bin/python scripts/make_icons.py          # → godot/assets/icons/*.png (~1 s)
 .venv/bin/python scripts/sea_to_godot.py        # → godot/assets/terrain/kerguelen_sea_dist.png
+.venv/bin/python scripts/dem_to_collision_grid.py   # → godot/assets/terrain/kerguelen_height_120.bin
 godot --path godot                              # lance la scène (godot -e --path godot : éditeur)
 ```
 
@@ -48,7 +49,7 @@ bloquée au bord sud). À cette distance, aucun nom n'est encore affiché.*
 |---|---|
 | `WorldEnvironment` | ciel procédural, brouillard léger (perspective aérienne), tonemapping |
 | `Sun` | soleil rasant du nord-ouest, comme dans Blender ; ombres jusqu'à 40 km |
-| `Terrain` | le `.glb` |
+| `Terrain` | le `.glb`, et l'altitude du sol en tout point (`terrain.gd`, voir [L'altitude du sol](#laltitude-du-sol)) |
 | `Sea` | plan de 2 000 km à 0,5 m, sous le trait de côte (1 m), shader `sea.gdshader` (voir [La mer](#la-mer)) |
 | `Clouds` | couche de nuages à 1 500 m et ses ombres (`clouds.gd`), **cachée** : réservée aux futurs modes marche et 4×4 (voir [Les nuages](#les-nuages)) |
 | `FlyCamera` | caméra libre (`fly_camera.gd`), `far` = 1 000 km (l'horizon est à ~700 km vu de 40 km) |
@@ -123,6 +124,22 @@ d'ouest :
 soleil. `TIME` repart à zéro toutes les heures (`rendering/limits/time/time_rollover_secs`) :
 les nuages sautent alors d'environ 30 km.
 
+## L'altitude du sol
+
+La caméra ne traverse pas le relief : elle reste au moins 5 m au-dessus du sol, ou de la
+mer. Plutôt qu'une collision avec le maillage (un million de triangles), le jeu lit
+l'altitude dans la grille du MNT : c'est direct, possible partout et sans moteur physique.
+
+`dem_to_collision_grid.py` écrit le MNT 120 m tel quel dans `kerguelen_height_120.bin` :
+des float32 little-endian sans en-tête, 1500 colonnes × 1625 lignes (9,75 Mo), ligne 0 au
+nord, nodata à 0. `Terrain.ground_height(x, z)` y lit les quatre altitudes autour du point
+et interpole entre elles.
+
+L'interpolation suit les **triangles du maillage affiché**, sinon les pieds flotteraient
+ou s'enfonceraient. Sur 400 points tirés au hasard (à plus de 30 m d'altitude), l'écart au
+maillage est inférieur à 1 cm ; avec une interpolation bilinéaire, il atteint 6 m. La
+grille correspond au LOD 120 m : pour afficher un autre LOD, il faudra la sienne.
+
 ## Les commandes
 
 | Touche | Action |
@@ -196,8 +213,23 @@ réflexion.
   direction locale (x, y, z), puis la passer dans le repère de la caméra :
   `global_basis * dir`.
 - **Vitesse** : l'île fait 180 km, une vitesse fixe ne va pas. La molette multiplie la
-  vitesse (`MOUSE_BUTTON_WHEEL_UP` / `DOWN`), de 5 m/s à 50 km/s. Altitude bornée entre 2 m
-  et 100 km.
+  vitesse (`MOUSE_BUTTON_WHEEL_UP` / `DOWN`), de 5 m/s à 50 km/s. Altitude bornée entre 5 m
+  au-dessus du sol (`MIN_ALTITUDE_OFFSET`) et 100 km. Le plan *near* est à 2 m, et ses
+  coins à presque 4 m de l'œil : plus bas, on verrait à travers le sol.
+
+### Altitude du sol (`terrain.gd`, `camera_utils.gd`)
+
+- **Du monde à la grille** : les altitudes sont au centre des pixels, d'où le −0,5 :
+  `c = (x + 90000) / 120 − 0,5`, `r = (z + 110000) / 120 − 0,5`. La partie entière
+  (`floori`) donne la cellule `(i, j)`, le reste la position dedans, `u` vers l'est et `v`
+  vers le sud. Hors de la grille : 0.
+- **Dans le triangle** : chaque cellule est coupée du nord-ouest au sud-est. Sur un plan,
+  `u` multiplie la pente est-ouest et `v` la pente nord-sud, lues sur les bords droits du
+  triangle :
+  - nord-est (`u ≥ v`) : `h00 + u (h10 − h00) + v (h11 − h10)`
+  - sud-ouest (`u < v`) : `h00 + u (h11 − h01) + v (h01 − h00)`
+- `CameraUtils.min_altitude(terrain, pos, margin)` : le plus haut du sol et de la mer,
+  plus une marge. La marge est un paramètre, elle dépend de la caméra.
 
 ### HUD (`hud.gd`)
 
@@ -254,7 +286,9 @@ du marqueur pour qu'il reste visible) avant le lieu et `STOP_HEIGHT` au-dessus, 
 l'axe d'arrivée (cap actuel si l'on est pile au-dessus). Un `Tween` fait passer `t` de 0
 à 1 et `_fly_step(t)` interpole : position linéaire plus une bosse `4 t (1 − t)`
 (proportionnelle à la distance, assez pour franchir `FLY_MIN_PEAK`), cap par
-`lerp_angle` (chemin le plus court), tangage en fin de vol. Durée proportionnelle à la
+`lerp_angle` (chemin le plus court), tangage en fin de vol. La position est ramenée
+au-dessus du sol à chaque pas : en partant du fond d'une vallée, la trajectoire pourrait
+traverser une pente raide. Durée proportionnelle à la
 distance, bornée (`FLY_*`). Pendant le vol, la souris ne tourne plus la caméra ; une
 touche de déplacement l'interrompt (`stop_flight`). Le vol ne touche pas à
 `controls_enabled`, réservé aux menus.

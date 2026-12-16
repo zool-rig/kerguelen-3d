@@ -9,7 +9,7 @@
 #   usd      environnement Python, téléchargements, MNT, maillages, textures, noms → output/kerguelen.usda
 #   udim     + textures UDIM 10 m et 7,5 m (~10 min)
 #   blender  + scenes/kerguelen.blend
-#   godot    + terrain glTF, distance en mer, minimap et icônes pour godot/ (à relancer après un pull)
+#   godot    + terrain glTF, grille d'altitudes, distance en mer, minimap et icônes pour godot/ (à relancer après un pull)
 #   all      tout
 #
 # Usage : scripts/build_all.sh [-h] [-f] [cibles…]   (-f : tout recalculer, sans retélécharger ; -h, --help : cette aide)
@@ -144,6 +144,9 @@ if want godot; then
   step "terrain glTF" "godot/assets/terrain/kerguelen_lod120.glb" \
     "$ROOT_USD output/terrain_lod120.usdc $ALBEDO $WATER scripts/build_scene.py scripts/export_gltf.py" \
     blender -b -q --python scripts/export_gltf.py
+  step "grille d'altitudes (Godot)" "godot/assets/terrain/kerguelen_height_120.bin" \
+    "data/processed/kerguelen_local_120.tif scripts/dem_to_collision_grid.py scripts/dem_to_normalmap.py" \
+    "$PY" scripts/dem_to_collision_grid.py
   step "distance en mer (Godot)" "godot/assets/terrain/kerguelen_sea_dist.png" \
     "$D/sea_dist.tif scripts/sea_to_godot.py" \
     "$PY" scripts/sea_to_godot.py
