@@ -9,13 +9,19 @@
 #   usd      environnement Python, téléchargements, MNT, maillages, textures, noms → output/kerguelen.usda
 #   udim     + textures UDIM 10 m et 7,5 m (~10 min)
 #   blender  + scenes/kerguelen.blend
-#   godot    + terrain glTF et icônes pour godot/
+#   godot    + terrain glTF, distance en mer, minimap et icônes pour godot/ (à relancer après un pull)
 #   all      tout
 #
-# Usage : scripts/build_all.sh [-f] [cibles…]     (-f : tout recalculer, sans retélécharger)
+# Usage : scripts/build_all.sh [-h] [-f] [cibles…]   (-f : tout recalculer, sans retélécharger ; -h, --help : cette aide)
 #   ex. scripts/build_all.sh godot
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  # l'aide est le commentaire d'en-tête (lignes après le shebang, jusqu'à set -euo)
+  sed -n '2,/^set -euo/{/^#/s/^# \{0,1\}//p}' "$0"
+  exit 0
+fi
 
 FORCE=0
 if [[ "${1:-}" == "-f" ]]; then FORCE=1; shift; fi
