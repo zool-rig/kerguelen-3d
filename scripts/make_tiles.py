@@ -6,6 +6,7 @@
     → godot/assets/tiles/tiles.json
       godot/assets/tiles/L<niveau>/<tx>_<ty>.height   altitudes, float32
       godot/assets/tiles/L<niveau>/<tx>_<ty>.jpg      albedo, 1024 × 1024 (+ son .import)
+      godot/assets/tiles/L<niveau>/<tx>_<ty>_n.png    normales, 512 × 512 (+ son .import)
 
 Découpage
 ---------
@@ -45,6 +46,17 @@ est 2 texels après le coin de l'emprise), puis chaque parent est la réduction 
 la mosaïque de ses quatre enfants (comme une mipmap) ; un enfant absent est de la mer,
 remplie avec SEA_ALBEDO.
 
+Normales : en espace monde (pas d'espace tangent : le shader terrain_tile.gdshader les lit
+telles quelles), R = (nx + 1) / 2, G = (nz + 1) / 2, B = ny (Godot : X est, Y haut, Z sud),
+NORMAL_PX px par tuile, texels placés comme ceux de l'albedo. Le shader reconstruit ny
+depuis R et G : Godot compresse la texture en RGTC (deux canaux). Feuilles : gradient
+centré du MNT 30 m aux sommets, interpolé bilinéairement aux texels ; parents : moyenne
+2 × 2 des enfants, renormalisée (un enfant absent : (0, 1, 0)). Le gradient est pris sur
+le MNT avec la mer à 0, pas à SEA_DEPTH : la pente qui plonge sous l'eau à la côte reste
+éclairée comme le rivage au lieu de faire une bande sombre. Le détail du relief ne dépend
+plus du pas des sommets : une tuile de 960 m de pas a des normales à 480 m, moyennes de
+celles à 30 m.
+
 Usage : python scripts/make_tiles.py [--levels 6] [--quality 90]
 """
 
@@ -68,6 +80,7 @@ OUT = ROOT / "godot/assets/tiles"
 
 TILE_CELLS = 256
 TEX_PX = 1024
+NORMAL_PX = 512
 DEM_RES = 30.0
 EXTENT_W, EXTENT_N = -90000.0, 110000.0   # coin nord-ouest de l'emprise -te
 ORIGIN_X = EXTENT_W + DEM_RES / 2
@@ -93,6 +106,10 @@ compress/mode=2
 compress/high_quality=false
 mipmaps/generate=true
 """
+# Normales : RGTC (R et G seulement), texture linéaire.
+NORMAL_IMPORT_TEMPLATE = IMPORT_TEMPLATE.replace(
+    "mipmaps/generate=true", "compress/normal_map=1\nmipmaps/generate=true"
+)
 
 
 def dem_grid(levels):
@@ -140,6 +157,31 @@ def save_jpg(img, path, quality):
     path.with_name(path.name + ".import").write_text(IMPORT_TEMPLATE)
 
 
+def save_normals(n, path):
+    """n : normales (h, w, 3) en (x, y, z) Godot → PNG R = (nx+1)/2, G = (nz+1)/2, B = ny."""
+    enc = np.stack([(n[..., 0] + 1) / 2, (n[..., 2] + 1) / 2, n[..., 1]], axis=-1)
+    Image.fromarray(np.round(enc * 255).astype(np.uint8)).save(path)
+    path.with_name(path.name + ".import").write_text(NORMAL_IMPORT_TEMPLATE)
+
+
+def normalize(n):
+    return n / np.linalg.norm(n, axis=-1, keepdims=True)
+
+
+def leaf_normals(w):
+    """w : altitudes 30 m (TILE_CELLS + 3)², tuile + anneau → normales NORMAL_PX², (x, y, z)."""
+    dx = (w[1:-1, 2:] - w[1:-1, :-2]) / (2 * DEM_RES)   # vers l'est
+    dz = (w[2:, 1:-1] - w[:-2, 1:-1]) / (2 * DEM_RES)   # vers le sud (+Z)
+    n = normalize(np.stack([-dx, np.ones_like(dx), -dz], axis=-1))   # aux sommets, 257²
+    # texel a au sommet (a + 0,5) · TILE_CELLS / NORMAL_PX, interpolation bilinéaire
+    t = (np.arange(NORMAL_PX) + 0.5) * TILE_CELLS / NORMAL_PX
+    t0 = np.minimum(t.astype(int), TILE_CELLS - 1)
+    f = (t - t0)[:, None]
+    rows = n[t0] * (1 - f)[..., None] + n[t0 + 1] * f[..., None]          # (512, 257, 3)
+    cols = rows[:, t0] * (1 - f.T)[..., None] + rows[:, t0 + 1] * f.T[..., None]
+    return normalize(cols)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--levels", type=int, default=6)
@@ -151,6 +193,7 @@ def main():
     if OUT.exists():
         shutil.rmtree(OUT)
     g, pad = dem_grid(levels)
+    g_sea0 = np.where(g == SEA_DEPTH, np.float32(0), g)   # pour les normales
     tiles = {}   # (L, tx, ty) → [min, max]
 
     # Altitudes : chaque niveau échantillonne le MNT tous les s pixels.
@@ -200,11 +243,37 @@ def main():
         images = parents
         print(f"albedo niveau {level} : {len(parents)} tuiles")
 
+    # Normales : feuilles depuis le MNT 30 m, puis moyenne 2 × 2 vers la racine.
+    normals = {}
+    for (_, tx, ty) in leaf_tiles:
+        i0 = tx * TILE_CELLS - 1 + pad
+        j0 = ty * TILE_CELLS - 1 + pad
+        n = leaf_normals(g_sea0[j0:j0 + TILE_CELLS + 3, i0:i0 + TILE_CELLS + 3])
+        normals[(tx, ty)] = n.astype(np.float32)
+        save_normals(n, OUT / f"L{leaf}" / f"{tx}_{ty}_n.png")
+    print(f"normales niveau {leaf} : {len(normals)} tuiles")
+    for level in range(leaf - 1, -1, -1):
+        parents = {}
+        for (_, tx, ty) in (k for k in tiles if k[0] == level):
+            mosaic = np.empty((2 * NORMAL_PX, 2 * NORMAL_PX, 3), np.float32)
+            for dy in (0, 1):
+                for dx in (0, 1):
+                    child = normals.get((2 * tx + dx, 2 * ty + dy))
+                    block = mosaic[dy * NORMAL_PX:(dy + 1) * NORMAL_PX,
+                                   dx * NORMAL_PX:(dx + 1) * NORMAL_PX]
+                    block[:] = (0, 1, 0) if child is None else child
+            n = normalize(mosaic.reshape(NORMAL_PX, 2, NORMAL_PX, 2, 3).mean(axis=(1, 3)))
+            parents[(tx, ty)] = n
+            save_normals(n, OUT / f"L{level}" / f"{tx}_{ty}_n.png")
+        normals = parents
+        print(f"normales niveau {level} : {len(parents)} tuiles")
+
     index = {
         "version": 1,
         "levels": levels,
         "tile_cells": TILE_CELLS,
         "texture_px": TEX_PX,
+        "normal_px": NORMAL_PX,
         "leaf_spacing": DEM_RES,
         "origin": [ORIGIN_X, ORIGIN_Z],
         "sea_depth": SEA_DEPTH,

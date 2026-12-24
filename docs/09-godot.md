@@ -12,7 +12,7 @@ d'une mer animée (vagues, écume au rivage). Toutes les
 commandes se lancent depuis la racine du dépôt.
 
 ```bash
-.venv/bin/python scripts/make_tiles.py          # → godot/assets/tiles/ (321 tuiles, 103 Mo, ~40 s ; il faut les UDIM ×4)
+.venv/bin/python scripts/make_tiles.py          # → godot/assets/tiles/ (321 tuiles, 152 Mo, ~1 min ; il faut les UDIM ×4)
 blender -b --python scripts/export_gltf.py -- --lod 600   # → godot/assets/terrain/kerguelen_lod600.glb (toponymes)
 .venv/bin/python scripts/make_icons.py          # → godot/assets/icons/*.png (~1 s)
 .venv/bin/python scripts/sea_to_godot.py        # → godot/assets/terrain/kerguelen_sea_dist.png
@@ -146,13 +146,24 @@ coin nord-ouest de l'emprise. Le niveau L prend un pixel sur 2^(5−L), au centr
 pixels comme les maillages USD : les sommets d'un parent sont exactement un sommet sur
 deux de ses enfants, et deux tuiles voisines ont le même bord. Chaque tuile est un
 `.height` (259 × 259 float32 : les 257 × 257 sommets et un anneau de voisins pour des
-normales sans couture) et un `.jpg`. L'albedo des feuilles est recopié des UDIM 7,5 m,
-celui d'un parent est la réduction 2 × 2 de ses quatre enfants, comme une mipmap. Une
+normales sans couture), un `.jpg` (albedo, 1024 px) et un `_n.png` (normales, 512 px).
+L'albedo des feuilles est recopié des UDIM 7,5 m, celui d'un parent est la réduction
+2 × 2 de ses quatre enfants, comme une mipmap. Une
 tuile n'existe que s'il y a de la terre dans son emprise (au 30 m, pour qu'un îlot
 entre deux sommets du parent ait quand même ses ancêtres) ; la mer y vaut −20 m, pour
 que la côte plonge sous le plan d'eau. `tiles.json` liste les tuiles avec leur altitude
-min / max. Les `.import` écrits à côté des JPEG demandent à Godot une compression VRAM
-(S3TC / BPTC) et des mipmaps.
+min / max. Les `.import` écrits à côté des images demandent à Godot une compression VRAM
+(S3TC / BPTC, RGTC pour les normales) et des mipmaps.
+
+**Normales** : l'éclairage ne vient pas des sommets mais d'une texture de normales par
+tuile, en **espace monde** (R = (nx + 1) / 2, G = (nz + 1) / 2 ; le shader
+`terrain_tile.gdshader` reconstruit ny et passe la normale dans l'espace vue, sans
+espace tangent puisque la tuile n'est que translatée). Feuilles : gradient du MNT 30 m,
+interpolé aux texels ; parents : moyenne 2 × 2 des enfants, renormalisée. Le relief fin
+ne dépend donc plus du pas du maillage : une tuile de 960 m de pas est éclairée par des
+normales à 480 m, moyennes de celles à 30 m. Le gradient est pris avec la mer à 0, pas à
+−20 m : la pente qui plonge sous l'eau à la côte reste éclairée comme le rivage (avec
+les normales des sommets, elle faisait une bande sombre).
 
 **Sélection** (`terrain_tiles.gd`, à chaque image) : on descend depuis la racine tant
 que le pas de la tuile, vu de la caméra, dépasse `pixel_error` (4 px) à l'écran :

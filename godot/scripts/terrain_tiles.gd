@@ -9,13 +9,14 @@ extends Node3D
 ##   1. sélection : on descend depuis la racine tant que le pas d'une tuile, vu depuis la
 ##      caméra, dépasse pixel_error pixels à l'écran (et qu'elle a des enfants) ;
 ##   2. on n'affiche les enfants que quand ils sont tous chargés : sinon le parent reste ;
-##   3. chargement : texture par ResourceLoader (thread), maillage construit dans le
-##      WorkerThreadPool à partir du .height, puis assemblé sur le thread principal ;
+##   3. chargement : albedo et normales par ResourceLoader (thread), maillage construit
+##      dans le WorkerThreadPool à partir du .height, puis assemblé sur le thread principal ;
 ##   4. les tuiles inutilisées depuis UNLOAD_DELAY secondes sont libérées.
 ## Entre deux niveaux, les bords ne coïncident pas (le parent n'a qu'un sommet sur deux) :
 ## des jupes verticales autour de chaque tuile bouchent les fissures.
 
 const TILES_DIR := "res://assets/tiles/"
+const TILE_SHADER := preload("res://shaders/terrain_tile.gdshader")
 const UNLOAD_DELAY := 5.0           ## s sans servir avant de libérer une tuile
 const MAX_LOADS := 6                ## chargements simultanés
 const LEVEL_COLORS: Array[Color] = [
@@ -52,7 +53,8 @@ class Tile:
 	var task_id := -1
 	var arrays: Array          # rempli par le thread : sommets, normales, UV
 	var texture_path: String
-	var material: StandardMaterial3D
+	var normal_path: String
+	var material: ShaderMaterial
 	var instance: MeshInstance3D
 
 
@@ -128,6 +130,7 @@ func _build_tree(index: Dictionary) -> void:
 			Vector3(size, min_max[1] - bottom, size)
 		)
 		tile.texture_path = TILES_DIR + "L%d/%d_%d.jpg" % [tile.level, tile.tx, tile.ty]
+		tile.normal_path = TILES_DIR + "L%d/%d_%d_n.png" % [tile.level, tile.tx, tile.ty]
 		_tiles[Vector3i(tile.level, tile.tx, tile.ty)] = tile
 	for tile: Tile in _tiles.values():
 		if tile.level == 0:
@@ -179,16 +182,22 @@ func _request(tile: Tile) -> void:
 
 
 func _pump_loads(cam_pos: Vector3) -> void:
-	# fin des chargements en cours : maillage construit et texture lue
+	# fin des chargements en cours : maillage construit, albedo et normales lus
 	for tile in _loading.duplicate():
 		if not WorkerThreadPool.is_task_completed(tile.task_id):
 			continue
-		var status := ResourceLoader.load_threaded_get_status(tile.texture_path)
-		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		if ResourceLoader.load_threaded_get_status(tile.texture_path) \
+				== ResourceLoader.THREAD_LOAD_IN_PROGRESS \
+			or ResourceLoader.load_threaded_get_status(tile.normal_path) \
+				== ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			continue
 		WorkerThreadPool.wait_for_task_completion(tile.task_id)
 		_loading.erase(tile)
-		_finish(tile, ResourceLoader.load_threaded_get(tile.texture_path) as Texture2D)
+		_finish(
+			tile,
+			ResourceLoader.load_threaded_get(tile.texture_path) as Texture2D,
+			ResourceLoader.load_threaded_get(tile.normal_path) as Texture2D
+		)
 
 	# lancement : les plus grossières d'abord, puis les plus proches
 	_queue = _queue.filter(func(t: Tile): return _now - t.last_used < 0.5 or _drop(t))
@@ -201,6 +210,7 @@ func _pump_loads(cam_pos: Vector3) -> void:
 		var tile: Tile = _queue.pop_front()
 		tile.state = State.LOADING
 		ResourceLoader.load_threaded_request(tile.texture_path)
+		ResourceLoader.load_threaded_request(tile.normal_path)
 		tile.task_id = WorkerThreadPool.add_task(_build_arrays.bind(tile))
 		_loading.append(tile)
 
@@ -232,7 +242,8 @@ func _build_arrays(tile: Tile) -> void:
 		for i in side:
 			var k := (j + 1) * n + (i + 1)
 			verts[v] = Vector3(i * sp, h[k], j * sp)
-			# gradient centré ; j croît vers le sud, donc vers +Z
+			# gradient centré ; j croît vers le sud, donc vers +Z. L'éclairage vient de la
+			# texture de normales (terrain_tile.gdshader) ; celles-ci servent au biais des ombres.
 			normals[v] = Vector3(
 				-(h[k + 1] - h[k - 1]) * inv_2sp, 1.0, -(h[k + n] - h[k - n]) * inv_2sp
 			).normalized()
@@ -254,16 +265,15 @@ func _build_arrays(tile: Tile) -> void:
 
 
 ## Thread principal : maillage, matériau et nœud de la tuile (caché jusqu'à sélection).
-func _finish(tile: Tile, texture: Texture2D) -> void:
+func _finish(tile: Tile, albedo: Texture2D, normals: Texture2D) -> void:
 	tile.arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tile.arrays)
 	tile.arrays = []
-	tile.material = StandardMaterial3D.new()
-	tile.material.albedo_texture = texture
-	tile.material.roughness = 0.9
-	tile.material.texture_repeat = false   # pas de fuite du bord opposé au bord de la tuile
-	tile.material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	tile.material = ShaderMaterial.new()
+	tile.material.shader = TILE_SHADER
+	tile.material.set_shader_parameter("albedo_tex", albedo)
+	tile.material.set_shader_parameter("normal_tex", normals)
 	_apply_tint(tile)
 	tile.instance = MeshInstance3D.new()
 	tile.instance.mesh = mesh
@@ -275,8 +285,8 @@ func _finish(tile: Tile, texture: Texture2D) -> void:
 
 
 func _apply_tint(tile: Tile) -> void:
-	tile.material.albedo_color = LEVEL_COLORS[tile.level % LEVEL_COLORS.size()] \
-		if debug_levels else Color.WHITE
+	var c := LEVEL_COLORS[tile.level % LEVEL_COLORS.size()] if debug_levels else Color.WHITE
+	tile.material.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
 
 
 func _unload_unused() -> void:
