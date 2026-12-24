@@ -29,14 +29,16 @@ kerguelen-3d/
 │   └── doc_renders/                       # rendus et captures bruts pour la doc (voir plus bas)
 ├── docs/                                  # documentation (index : docs/README.md)
 │   ├── 01-mnt.md … 09-godot.md            # pages, dans l'ordre de lecture
-│   ├── installation.md, organisation.md, sources.md
+│   ├── glossaire.md, installation.md, organisation.md, sources.md
 │   └── img/<page>/                        # figures, régénérées par script (voir plus bas)
 ├── godot/                                 # projet Godot 4.7                         → 09
 │   ├── project.godot                      # réglages, InputMap (touches)
 │   ├── main.tscn                          # ciel, soleil, mer, nuages, terrain, caméra, interface
 │   ├── scripts/fly_camera.gd              # caméra libre, vol vers un lieu (FlyCamera)
 │   ├── scripts/camera_utils.gd            # fonctions communes aux caméras (CameraUtils)
+│   ├── scripts/terrain_tiles.gd           # terrain par tuiles : sélection, chargement (TerrainTiles)
 │   ├── scripts/terrain.gd                 # altitude du sol en tout point (Terrain)
+│   ├── scripts/mini_map.gd                # minimap (MiniMap)
 │   ├── scripts/hud.gd                     # HUD (F3)
 │   ├── scripts/place_labels.gd            # noms de lieux : Label3D + icône (PlaceLabels)
 │   ├── scripts/legend_bar.gd              # barre des familles (icône, œil)
@@ -46,9 +48,9 @@ kerguelen-3d/
 │   ├── scripts/marker.gd                  # marqueur d'un lieu (PlaceMarker)
 │   ├── scripts/utils.gd                   # fold : minuscules sans accents
 │   ├── scripts/clouds.gd                  # réglages de la couche de nuages
-│   ├── shaders/                           # marker_beam, marker_pin, sea, clouds, cloud_shadows
+│   ├── shaders/                           # terrain_tile, sea, clouds, cloud_shadows, marker_beam, marker_pin
 │   ├── assets/tiles/                      # quadtree de tuiles du terrain (make_tiles.py) ; non versionné
-│   ├── assets/terrain/                    # .glb (export_gltf.py), distance en mer (sea_to_godot.py), altitudes (dem_to_collision_grid.py) ; non versionné
+│   ├── assets/terrain/                    # .glb (export_gltf.py), distance en mer (sea_to_godot.py), altitudes (dem_to_collision_grid.py), minimap (minimap_texture.py) ; non versionné
 │   └── assets/icons/                      # icônes des familles, make_icons.py (non versionné)
 ├── references/                            # images satellite pour comparer à l'œil (non versionné)
 ├── scenes/kerguelen.blend                 # scène Blender, build_scene.py (non versionné)
@@ -85,14 +87,16 @@ kerguelen-3d/
 | `export_gltf.py` (bpy) | USD → glTF pour Godot | [09](09-godot.md) |
 | `make_icons.py` (PySide6) | icônes des familles de toponymes pour Godot | [09](09-godot.md) |
 | `sea_to_godot.py` | distance en mer → texture de la mer pour Godot | [09](09-godot.md) |
-| `make_tiles.py` | MNT 30 m + albedo 7,5 m → quadtree de tuiles pour Godot | [09](09-godot.md) |
+| `make_tiles.py` | MNT 30 m + albedo 7,5 m → quadtree de tuiles et masque de côte pour Godot | [09](09-godot.md) |
+| `minimap_texture.py` | MNT, glaciers, lacs, distance en mer → carte de la minimap | [09](09-godot.md) |
 | `dem_to_collision_grid.py` | MNT 120 m → grille d'altitudes brute pour Godot | [09](09-godot.md) |
 
 ## Figures de la documentation
 
 Toutes les images de `docs/img/` se régénèrent. Les rendus et captures bruts passent par
 `output/doc_renders/` (non versionné), puis `doc_figures.py` les recadre, les assemble
-et les compresse (JPG qualité 85 pour les images, PNG 256 couleurs pour les schémas).
+et les compresse (JPG qualité 85 pour les images, PNG 256 couleurs pour les schémas,
+WebP pour l'animation du README).
 
 | Script | Produit | Lancement |
 |---|---|---|
@@ -100,6 +104,7 @@ et les compresse (JPG qualité 85 pour les images, PNG 256 couleurs pour les sch
 | `doc_renders.py` (bpy) | rendus Cycles des pages maillage, RTIN, normal map | `blender -b --python scripts/doc_renders.py [-- noms…]` |
 | `doc_screens.py` (bpy) | captures de l'interface Blender | `blender --factory-startup --python scripts/doc_screens.py` |
 | `doc_godot.gd` (SceneTree) | captures du projet Godot | `godot --path godot -s "$PWD/scripts/doc_godot.gd"` |
+| `doc_godot_video.gd` (SceneTree) | images du vol animé du README | voir son en-tête ou [09-godot.md](09-godot.md#les-images-de-cette-page) (`--write-movie`) |
 | `storm_render` (dans `doc_figures.py`) | rendus Storm de la racine USD | via `usdrecord` d'OpenUSD (`USD_ROOT`, défaut `~/usd_root`) |
 
 `doc_screens.py` et `doc_godot.gd` ouvrent une vraie fenêtre (il faut un écran), qui se
@@ -116,5 +121,5 @@ Non versionnés (voir `.gitignore`) :
 - `data/processed/` et `output/` : régénérés par les scripts ;
 - `references/` et `data/raw/TAAF/` : images de tiers, pour usage personnel ;
 - `scenes/*.blend` : reconstruits par `build_scene.py` ;
-- `godot/.godot/`, `godot/assets/terrain/`, `godot/assets/icons/` : cache d'import et
-  assets générés.
+- `godot/.godot/`, `godot/assets/tiles/`, `godot/assets/terrain/`, `godot/assets/icons/` :
+  cache d'import et assets générés.

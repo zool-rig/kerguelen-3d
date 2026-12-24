@@ -154,3 +154,7 @@ référence. En mode `-b`, Blender garde l'ancienne version du `.blend` en
 
 Les figures de cette page : `blender --factory-startup --python scripts/doc_screens.py`,
 puis `python scripts/doc_figures.py blender_noms blender_interface blender_materiau`.
+
+---
+
+[← 7. L'USD](07-usd.md) · [Sommaire](README.md) · [9. Godot →](09-godot.md)

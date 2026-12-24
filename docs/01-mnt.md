@@ -8,7 +8,7 @@ la péninsule Courbet à l'est, plate et basse. Lumière du nord-ouest.*
 Tout le projet part d'un **modèle numérique de terrain** (MNT) : une image dont chaque
 pixel contient une altitude. Cette page explique d'où il vient, pourquoi on le change de
 projection, et ce qu'il faut savoir de ses défauts avant de s'en servir. Le maillage
-([maillage.md](02-maillage.md)), les textures ([05-textures.md](05-textures.md)) et la position des
+([02-maillage.md](02-maillage.md)), les textures ([05-textures.md](05-textures.md)) et la position des
 noms ([06-osm.md](06-osm.md)) sont tous calculés sur la grille produite ici.
 
 ## La source : Copernicus GLO-30
@@ -62,7 +62,7 @@ locale, sur une **emprise fixe** (`-te -90000 -85000 90000 110000`, soit
 | Grille | Taille | Usage |
 |---|---|---|
 | 30 m | 6000 × 6500 | référence : textures, couches dérivées, normal map, maillage le plus fin |
-| 60, 120, 600 m | 3000 × 3250 … 300 × 325 | maillages plus légers (LOD, voir [maillage.md](02-maillage.md)) |
+| 60, 120, 600 m | 3000 × 3250 … 300 × 325 | maillages plus légers (LOD, voir [02-maillage.md](02-maillage.md)) |
 
 ![Le mont Ross aux résolutions 30, 120 et 600 m](img/mnt/mnt_resolution.jpg)
 
@@ -127,3 +127,7 @@ Pièges :
 
 Les figures de cette page : `python scripts/doc_figures.py mnt_projection mnt_relief
 mnt_resolution mnt_lacs`.
+
+---
+
+[Sommaire](README.md) · [2. Le maillage →](02-maillage.md)

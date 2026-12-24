@@ -8,6 +8,8 @@
 # le viewport à chaque étape. doc_figures.py recadre et compresse.
 #     godot_depart     la vue au lancement (caméra de main.tscn) : HUD, aide, légende
 #     godot_vue        le mont Ross depuis le sud-est, aide masquée (F1) : noms et icônes
+#     godot_tuiles_a/b la même région de plus haut, sans interface, puis tuiles colorées
+#                      par niveau (F4)
 #     godot_menu       menu des lieux (Tab) avec une recherche
 #     godot_marqueur   marqueur posé sur le mont Ross
 #     godot_mer        la mer près de l'île Longue : vagues, reflet, écume, ressac
@@ -88,6 +90,19 @@ func _run() -> void:
 	# 3. la mer de près : vagues, reflet du soleil, écume et ressac le long de la côte
 	main.get_node("HUD").visible = false
 	main.get_node("LegendBar").visible = false
+	var minimap: CanvasLayer = main.get_node("MiniMap")
+	var tiles: Node = main.get_node("TerrainTiles")
+	minimap.visible = false
+	main.get_node("Locations").visible = false
+	place_camera(ROSS + Vector3(7000, 3500, 17000), ROSS + Vector3(0, -1800, -9000))
+	await wait(1.0)
+	await shot("godot_tuiles_a")
+	tiles.debug_levels = true
+	await shot("godot_tuiles_b")
+	tiles.debug_levels = false
+	minimap.visible = true
+	main.get_node("Locations").visible = true
+
 	place_camera(LONGUE + Vector3(0, 350, 500), LONGUE)
 	await wait(1.0)
 	await shot("godot_mer")

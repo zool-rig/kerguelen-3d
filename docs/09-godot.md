@@ -2,41 +2,42 @@
 
 ![Le mont Ross dans Godot, avec les noms des lieux, le HUD et la barre des familles](img/godot/godot_vue.jpg)
 
-*Le mont Ross vu du sud-est dans le projet Godot : terrain 120 m texturé, noms de lieux
-avec l'icône de leur famille, HUD (lieu le plus proche, position, altitude, vitesse) et,
-en haut à droite, la barre des familles de noms.*
+*Le mont Ross vu du sud-est dans le projet Godot : terrain par tuiles (jusqu'à 30 m de
+près), noms de lieux avec l'icône de leur famille, HUD (lieu le plus proche, position,
+altitude, vitesse), barre des familles de noms en haut à droite et minimap en bas à
+droite.*
 
-Le projet `godot/` (Godot 4.7) permet de survoler l'archipel en caméra libre, avec les
-noms de lieux, un menu pour les chercher et un vol automatique jusqu'à eux, au-dessus
-d'une mer animée (vagues, écume au rivage). Toutes les
-commandes se lancent depuis la racine du dépôt.
+Le projet `godot/` (Godot 4.7) est l'aboutissement du pipeline : on y survole l'archipel
+en caméra libre, au-dessus d'une mer animée, avec les noms des lieux, un menu pour les
+chercher et un vol automatique jusqu'à eux. Le relief se précise quand on s'approche :
+le terrain est découpé en tuiles de plus en plus fines, chargées à la volée.
+
+Cette page suit l'ordre de la découverte : lancer le jeu et le piloter, puis ce qu'on
+voit à l'écran (terrain, mer, nuages, noms), et enfin, pour qui veut lire le code, les
+repères d'implémentation.
+
+## Lancer le jeu
 
 ```bash
-.venv/bin/python scripts/make_tiles.py          # → godot/assets/tiles/ (321 tuiles, 152 Mo, ~1 min ; il faut les UDIM ×4)
-blender -b --python scripts/export_gltf.py -- --lod 600   # → godot/assets/terrain/kerguelen_lod600.glb (toponymes)
-.venv/bin/python scripts/make_icons.py          # → godot/assets/icons/*.png (~1 s)
-.venv/bin/python scripts/sea_to_godot.py        # → godot/assets/terrain/kerguelen_sea_dist.png
-.venv/bin/python scripts/dem_to_collision_grid.py   # → godot/assets/terrain/kerguelen_height_120.bin
-godot --path godot                              # lance la scène (godot -e --path godot : éditeur)
+scripts/build_all.sh udim godot        # prépare tout ce que lit le projet (~15 min la première fois)
+godot --path godot                     # lance le jeu ; godot -e --path godot ouvre l'éditeur
 ```
 
-## Du USD au glTF
+La cible `godot` a besoin des textures UDIM 7,5 m (cible `udim`, [05-textures.md](05-textures.md)),
+d'où les deux cibles. Ce qu'elle écrit dans `godot/assets/` (non versionné) :
 
-Godot n'importe pas l'USD. `export_gltf.py` fait lire `kerguelen.usda` par Blender
-(même import que `build_scene.py`, [08-blender.md](08-blender.md)), puis écrit un `.glb` :
-
-| Contenu | Dans le `.glb` | Adaptation |
+| Commande | Écrit | Pour |
 |---|---|---|
-| Maillage | le LOD choisi (`-- --lod 600` pour un fichier léger), normales | seul le jeu d'UV `st` : glTF ne connaît pas l'UDIM, `st_x3` / `st_x4` sont retirées |
-| Albedo, normal map | textures du matériau | |
-| Rugosité | texture *metallicRoughness* (G = rugosité) | calculée depuis le masque d'eau : glTF n'a pas de *Multiply Add* |
-| Toponymes | un nœud par lieu (`Names/Peaks/Mont_Ross`) | attributs `kerguelen:*` en *extras* glTF : `node.get_meta("extras")["kerguelen:name"]` |
-| Repère | X est, Y haut, −Z nord, 1 unité = 1 m, comme l'USD | la rotation Y-up → Z-up de l'import Blender est figée dans les données (`bake_root_rotation`) |
+| `python scripts/make_tiles.py` | `assets/tiles/` (321 tuiles, ~150 Mo, ~1 min) | le terrain ([Le terrain par tuiles](#le-terrain-par-tuiles)) |
+| `blender -b --python scripts/export_gltf.py -- --lod 600` | `assets/terrain/kerguelen_lod600.glb` | les toponymes ([Les noms : de l'USD au glTF](#les-noms--de-lusd-au-gltf)) |
+| `python scripts/sea_to_godot.py` | `assets/terrain/kerguelen_sea_dist.png` | la couleur et l'écume de la mer ([La mer](#la-mer)) |
+| `python scripts/dem_to_collision_grid.py` | `assets/terrain/kerguelen_height_120.bin` | l'altitude du sol ([L'altitude du sol](#laltitude-du-sol)) |
+| `python scripts/minimap_texture.py` | `assets/terrain/kerguelen_minimap.png` | la minimap |
+| `python scripts/make_icons.py` | `assets/icons/*.png` (~1 s) | les icônes des familles de noms |
 
-Les coordonnées vont jusqu'à ~100 km de l'origine : en float32, la précision reste
-sous le centimètre. Le `.glb` et le cache `godot/.godot/` ne sont pas versionnés.
+Toutes les commandes se lancent depuis la racine du dépôt (avec le venv : `.venv/bin/python`).
 
-## La scène
+## Les commandes
 
 ![La vue au lancement : l'île à 40 km d'altitude, avec le HUD, l'aide, la barre des familles et la minimap](img/godot/godot_depart.jpg)
 
@@ -44,20 +45,173 @@ sous le centimètre. Le `.glb` et le cache `godot/.godot/` ne sont pas versionn�
 gauche (F1 pour la masquer), minimap en bas à droite (la flèche, hors de la carte, est
 bloquée au bord sud). À cette distance, aucun nom n'est encore affiché.*
 
-`godot/main.tscn` :
+| Touche | Action |
+|---|---|
+| souris | regarder |
+| Z Q S D | avancer, se décaler, reculer (touches physiques : W A S D sur QWERTY) |
+| Espace / Maj | monter / descendre |
+| molette | vitesse × 1,25 ou ÷ 1,25 (de 5 m/s à 50 km/s) |
+| Échap / clic | libérer / reprendre la souris |
+| F1 | aide des commandes |
+| F2 | tous les noms |
+| F3 | HUD, barre des familles, aide et minimap |
+| `&` … `à` | une famille de noms (rangée des chiffres) |
+| Tab | menu des lieux |
+| F4 | tuiles du terrain colorées par niveau |
+
+L'aide (F1) lit ses touches dans l'`InputMap` : changer un raccourci dans
+`project.godot` la met à jour.
+
+## La scène
+
+`godot/main.tscn` réunit tous les éléments :
 
 | Nœud | Rôle |
 |---|---|
 | `WorldEnvironment` | ciel procédural, brouillard léger (perspective aérienne), tonemapping |
 | `Sun` | soleil rasant du nord-ouest, comme dans Blender ; ombres jusqu'à 40 km |
-| `Terrain` | le `.glb` du LOD 600, gardé pour ses toponymes (son maillage est supprimé au lancement), et l'altitude du sol en tout point (`terrain.gd`, voir [L'altitude du sol](#laltitude-du-sol)) |
 | `TerrainTiles` | le relief affiché : quadtree de tuiles chargées selon la distance (`terrain_tiles.gd`, voir [Le terrain par tuiles](#le-terrain-par-tuiles)) |
+| `Terrain` | le `.glb` du LOD 600, gardé pour ses toponymes (son maillage est supprimé au lancement), et l'altitude du sol en tout point (`terrain.gd`) |
 | `Sea` | plan de 2 000 km à 0,5 m, sous le trait de côte (1 m), shader `sea.gdshader` (voir [La mer](#la-mer)) |
 | `Clouds` | couche de nuages à 1 500 m et ses ombres (`clouds.gd`), **cachée** : réservée aux futurs modes marche et 4×4 (voir [Les nuages](#les-nuages)) |
 | `FlyCamera` | caméra libre (`fly_camera.gd`), `far` = 1 000 km (l'horizon est à ~700 km vu de 40 km) |
-| `HUD`, `Help`, `LegendBar` | HUD (`hud.gd`), aide (`help_panel.gd`), barre des familles (`legend_bar.gd`) |
+| `HUD`, `Help`, `LegendBar`, `MiniMap` | HUD (`hud.gd`), aide (`help_panel.gd`), barre des familles (`legend_bar.gd`), minimap (`mini_map.gd`) |
 | `Locations` | les noms (`place_labels.gd`) |
 | `PlacesMenu`, `Marker` | menu des lieux (`places_menu.gd`), marqueur (`marker.gd`) |
+
+Les axes sont ceux de l'USD : X vers l'est, Y vers le haut, −Z vers le nord, 1 unité =
+1 m, origine au centre de l'archipel ([01-mnt.md](01-mnt.md)). Les coordonnées vont
+jusqu'à ~100 km de l'origine : en float32, la précision reste sous le centimètre.
+
+## Le terrain par tuiles
+
+![La même vue rendue normalement, puis avec les tuiles teintées selon leur niveau](img/godot/godot_tuiles.jpg)
+
+*Le sud de l'île vu de 5 km d'altitude. À droite, la touche F4 teinte chaque tuile selon
+son niveau : violet (30 m) au premier plan, bleu (60 m) derrière, vert puis jaune au loin.
+Le rendu ne montre pas de couture entre les niveaux.*
+
+**Le problème.** Un seul maillage pour toute l'île oblige à choisir : fin (le 30 m a
+8 millions de sommets, et une texture GPU plafonne à 16 384 px, soit 12 m par pixel sur
+l'île) ou léger (le 120 m, flou de près). Il faut du détail près de la caméra, et
+seulement là.
+
+**Le principe.** Le terrain est découpé en un **quadtree** (arbre où chaque tuile a
+quatre enfants deux fois plus petits) : de près, des tuiles petites et fines ; au loin,
+de grandes tuiles grossières. Toutes ont le même budget, 256 × 256 cellules et une
+texture de 1 024 px : une tuile coûte autant à afficher quel que soit son niveau.
+
+| Niveau | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Pas des sommets | 960 m | 480 m | 240 m | 120 m | 60 m | 30 m |
+| Texel de l'albedo | 240 m | 120 m | 60 m | 30 m | 15 m | 7,5 m |
+| Côté d'une tuile | 246 km | 123 km | 61 km | 31 km | 15 km | 7,7 km |
+| Tuiles (avec de la terre) | 1 | 4 | 8 | 23 | 67 | 218 |
+
+![Vue de dessus des tuiles choisies pour deux positions de la caméra](img/godot/godot_quadtree.png)
+
+*Les tuiles affichées, vues de dessus, pour deux positions de la caméra (étoile) : à
+gauche, celle de la figure précédente ; à droite, en rase-mottes sur la péninsule
+Courbet. Les tuiles fines se resserrent autour de la caméra ; les zones blanches n'ont
+pas de tuile (que de la mer). Une vingtaine ou une trentaine de tuiles suffisent pour
+toute l'île.*
+
+### Préparer les tuiles (`make_tiles.py`)
+
+La racine couvre 8 192 × 8 192 pixels du MNT 30 m, depuis le coin nord-ouest de
+l'emprise. Le niveau L prend un pixel sur 2^(5−L), au centre des pixels comme les
+maillages USD ([02-maillage.md](02-maillage.md)) : les sommets d'un parent sont
+exactement un sommet sur deux de ses enfants, et deux tuiles voisines ont le même bord.
+
+Chaque tuile est rangée dans `godot/assets/tiles/L<niveau>/<x>_<y>.*` :
+
+| Fichier | Contenu |
+|---|---|
+| `.height` | 259 × 259 float32 : les 257 × 257 sommets et un anneau de voisins, pour des normales sans couture aux bords |
+| `.jpg` | albedo, 1 024 px. Feuilles : recopié des UDIM 7,5 m ; parents : réduction 2 × 2 de leurs quatre enfants, comme une mipmap |
+| `_n.png` | normales, 512 px (voir plus bas) |
+
+Une tuile n'existe que s'il y a de la terre dans son emprise (testé au 30 m, pour qu'un
+îlot entre deux sommets du parent ait quand même ses ancêtres). La mer y vaut −20 m,
+pour que la côte plonge sous le plan d'eau. `tiles.json` liste les tuiles avec leur
+altitude min / max. Les `.import` écrits à côté des images demandent à Godot une
+compression GPU (S3TC / BPTC, RGTC pour les normales) et des mipmaps.
+
+### Les normales
+
+L'éclairage ne vient pas des sommets mais d'une **texture de normales** par tuile, en
+**espace monde** : R = (nx + 1) / 2, G = (nz + 1) / 2, et le shader
+`terrain_tile.gdshader` reconstruit ny (la normale est unitaire et pointe vers le haut).
+Pas besoin d'espace tangent comme pour la normal map de l'USD
+([04-normal-map.md](04-normal-map.md)) : une tuile n'est que translatée, jamais tournée.
+
+Feuilles : gradient du MNT 30 m, interpolé aux texels ; parents : moyenne 2 × 2 des
+enfants, renormalisée. Le relief fin ne dépend donc plus du pas du maillage : une tuile
+de 960 m de pas est éclairée par des normales à 480 m, moyennes de celles à 30 m. Le
+gradient est pris avec la mer à 0, pas à −20 m : la pente qui plonge sous l'eau reste
+éclairée comme le rivage (avec les normales des sommets, elle faisait une bande sombre).
+
+### Choisir les tuiles
+
+À chaque image, `terrain_tiles.gd` descend depuis la racine tant que le pas de la tuile,
+vu de la caméra, dépasse `pixel_error` (4 px) à l'écran :
+
+```
+erreur à l'écran = pas × K / d        K = hauteur de l'écran / (2 tan(fov / 2))
+```
+
+avec `d` la distance de la caméra à la boîte englobante de la tuile. Le texel faisant
+un quart du pas, il couvre alors environ un pixel.
+
+On n'affiche les enfants que quand ils sont **tous** chargés : sinon le parent reste
+affiché, et le relief s'affine par paliers, sans trou. Les ancêtres de ce qui est
+affiché restent chargés, ce qui permet de reculer sans attendre.
+
+### Charger sans bloquer
+
+La texture se charge par `ResourceLoader.load_threaded_request` ; les sommets, normales
+et UV se calculent dans une tâche du `WorkerThreadPool`. Seule la création de
+l'`ArrayMesh` et du nœud se fait sur le thread principal. Six chargements au plus en
+même temps, les tuiles grossières puis les plus proches d'abord. Une tuile inutilisée
+depuis 5 s est libérée. Les indices des triangles (grille et jupes) sont les mêmes pour
+toutes les tuiles, calculés une fois.
+
+### Les fissures
+
+Là où une tuile touche une voisine plus fine, le bord de la voisine a des sommets
+intermédiaires que la tuile n'a pas : une fente peut s'ouvrir entre les deux. Chaque
+tuile a donc une **jupe** : son tour dupliqué un pas plus bas (20 m au moins), relié par
+une bande de triangles verticaux, qui bouche la fente.
+
+### Le trait de côte
+
+![Le masque de côte lissé, et les côtes des tuiles de niveau 3, de niveau 5 et du masque](img/godot/godot_cote.png)
+
+*Un carré de 2,4 km sur la côte de l'île Longue. À gauche, `coast_mask.png` : la terre du
+MNT 30 m floutée, et sa ligne 0,5 (bleu). À droite, la côte que dessineraient les
+tuiles seules : à 120 m de pas (orange), les îlots et la crique disparaissent ; à 30 m
+(rouge), le tracé suit les pixels. La côte du masque (bleu) est lisse et la même à
+tous les niveaux.*
+
+Les tuiles ne découpent pas leurs cellules littorales, comme le fait `tif_to_usd.py`
+([02-maillage.md](02-maillage.md)) : chaque triangle côtier coupe le plan d'eau près de
+son sommet de terre, et le rivage suivrait les pixels de 30 m, en escalier (et bien
+plus grossièrement sur les tuiles lointaines). Il est donc tracé par les shaders,
+d'après `coast_mask.png` (écrit par `make_tiles.py`) :
+
+- **le masque** : la terre du MNT 30 m floutée par une gaussienne d'un pixel, bornée à
+  ≥ 0,55 au centre des pixels de terre et ≤ 0,45 au centre des pixels de mer, pour que
+  le seuil 0,5 passe toujours entre les deux (ni îlot d'un pixel ni chenal étroit
+  perdus) ;
+- **le terrain** (`terrain_tile.gdshader`) élimine ses pixels que le masque met en mer,
+  sous `coast_cut_height` (8 m sur les feuilles, davantage sur les tuiles grossières,
+  dont les triangles débordent plus). Le seuil évite de trouer les falaises ; les tuiles
+  sont rendues des deux côtés pour qu'une fente au pied d'une paroi montre son envers
+  plutôt que le ciel ;
+- **la mer** (`sea.gdshader`) s'élimine là où le masque met de la terre, à moins de
+  60 m de la côte (plus loin, les mipmaps du masque lues au bord de l'emprise
+  éliminaient la mer en deux traits). Près du rivage, elle estime la distance à la côte
+  par le masque, `(0,5 − masque) × 75 m`, pour que le ressac colle au rivage lissé.
 
 ## La mer
 
@@ -76,7 +230,7 @@ La mer est un seul plan, colorié par un shader (`godot/shaders/sea.gdshader`) d
 | Reflets | réflectance de l'eau (`SPECULAR` = 0,25, soit 2 %) : le rendu de Godot applique Fresnel, la mer reflète le ciel en vue rasante |
 | Écume | seuil sur un bruit cellulaire, d'autant plus bas qu'on est près du bord (décroissance exponentielle sur `foam_width`), et qui respire au passage de fronts de vague marchant vers la côte |
 | Écume sans motif | une seule texture de bruit de 256 px, lue trois fois : deux couches de détail d'échelles 1 et 0,43 (`foam_size`), tournées et dérivant différemment, et une couche « macro » (`foam_macro_size`, 900 m) qui déforme leurs coordonnées (*domain warping*), fait varier la densité le long de la côte (`foam_patchiness`) et décale l'arrivée des vagues d'un endroit à l'autre. La moyenne des deux couches est recontrastée (× 1,37), sinon le seuil n'est presque plus dépassé |
-| Ressac | un trait d'écume presque continu au contact de la côte (`swash_width`, largeur variable), à la place d'un bord net. Il remplace les anciens « écueils », une bande couleur roche sous 6 m de la côte, prévue pour la terre que le maillage 120 m ne montrait pas, et qui faisait un liseré sombre au bord des tuiles 30 m |
+| Ressac | un trait d'écume presque continu au contact de la côte (`swash_width`, largeur variable), à la place d'un bord net |
 
 Tous les réglages sont des paramètres du matériau, modifiables dans l'inspecteur du
 nœud `Sea`. `debug_distance` affiche la distance en niveaux de gris, pour vérifier
@@ -126,121 +280,6 @@ d'ouest :
 soleil. `TIME` repart à zéro toutes les heures (`rendering/limits/time/time_rollover_secs`) :
 les nuages sautent alors d'environ 30 km.
 
-## Le terrain par tuiles
-
-Un seul maillage pour toute l'île oblige à choisir : fin (30 m, des millions de
-triangles, une texture plafonnée à 16 384 px) ou léger. Le terrain est donc découpé en un
-**quadtree de tuiles** : de près, des tuiles petites et fines ; au loin, de grandes
-tuiles grossières. Toutes ont le même budget : 256 × 256 cellules et une texture de
-1024 px.
-
-| Niveau | 0 | 1 | 2 | 3 | 4 | 5 |
-|---|---|---|---|---|---|---|
-| Pas des sommets | 960 m | 480 m | 240 m | 120 m | 60 m | 30 m |
-| Texel de l'albedo | 240 m | 120 m | 60 m | 30 m | 15 m | 7,5 m |
-| Côté d'une tuile | 246 km | 123 km | 61 km | 31 km | 15 km | 7,7 km |
-| Tuiles (avec de la terre) | 1 | 4 | 8 | 23 | 67 | 218 |
-
-**Découpe** (`make_tiles.py`) : la racine couvre 8192 × 8192 pixels du MNT 30 m depuis le
-coin nord-ouest de l'emprise. Le niveau L prend un pixel sur 2^(5−L), au centre des
-pixels comme les maillages USD : les sommets d'un parent sont exactement un sommet sur
-deux de ses enfants, et deux tuiles voisines ont le même bord. Chaque tuile est un
-`.height` (259 × 259 float32 : les 257 × 257 sommets et un anneau de voisins pour des
-normales sans couture), un `.jpg` (albedo, 1024 px) et un `_n.png` (normales, 512 px).
-L'albedo des feuilles est recopié des UDIM 7,5 m, celui d'un parent est la réduction
-2 × 2 de ses quatre enfants, comme une mipmap. Une
-tuile n'existe que s'il y a de la terre dans son emprise (au 30 m, pour qu'un îlot
-entre deux sommets du parent ait quand même ses ancêtres) ; la mer y vaut −20 m, pour
-que la côte plonge sous le plan d'eau. `tiles.json` liste les tuiles avec leur altitude
-min / max. Les `.import` écrits à côté des images demandent à Godot une compression VRAM
-(S3TC / BPTC, RGTC pour les normales) et des mipmaps.
-
-**Normales** : l'éclairage ne vient pas des sommets mais d'une texture de normales par
-tuile, en **espace monde** (R = (nx + 1) / 2, G = (nz + 1) / 2 ; le shader
-`terrain_tile.gdshader` reconstruit ny et passe la normale dans l'espace vue, sans
-espace tangent puisque la tuile n'est que translatée). Feuilles : gradient du MNT 30 m,
-interpolé aux texels ; parents : moyenne 2 × 2 des enfants, renormalisée. Le relief fin
-ne dépend donc plus du pas du maillage : une tuile de 960 m de pas est éclairée par des
-normales à 480 m, moyennes de celles à 30 m. Le gradient est pris avec la mer à 0, pas à
-−20 m : la pente qui plonge sous l'eau à la côte reste éclairée comme le rivage (avec
-les normales des sommets, elle faisait une bande sombre).
-
-**Sélection** (`terrain_tiles.gd`, à chaque image) : on descend depuis la racine tant
-que le pas de la tuile, vu de la caméra, dépasse `pixel_error` (4 px) à l'écran :
-`pas · K / d`, avec `d` la distance à la boîte englobante de la tuile et
-`K = hauteur de l'écran / (2 tan(fov / 2))`. Le texel faisant un quart du pas, il couvre
-alors environ un pixel. On n'affiche les enfants que quand ils sont **tous** chargés :
-sinon le parent reste affiché, et le relief s'affine par paliers sans trou. Les ancêtres
-de ce qui est affiché restent chargés, ce qui permet de reculer sans attendre.
-
-**Chargement en arrière-plan** : la texture par `ResourceLoader.load_threaded_request`,
-les sommets, normales (gradient centré) et UV dans une tâche du `WorkerThreadPool` ;
-seule la création de l'`ArrayMesh` et du nœud se fait sur le thread principal. Six
-chargements au plus en même temps, les tuiles grossières puis les plus proches d'abord.
-Une tuile inutilisée depuis 5 s est libérée. Les indices (grille et jupes) sont les
-mêmes pour toutes les tuiles, calculés une fois.
-
-**Fissures** : là où une tuile touche une voisine plus fine, le bord de la voisine a des
-sommets intermédiaires que la tuile n'a pas. Chaque tuile a une **jupe** : son tour
-dupliqué un pas plus bas (20 m au moins), relié par une bande de triangles verticaux, qui
-bouche la fente.
-
-**Trait de côte** : les tuiles ne découpent pas leurs cellules littorales ; la mer y vaut
-−20 m et chaque triangle côtier coupe le plan d'eau près de son sommet de terre, si bien
-que le rivage suivrait les bords des pixels de 30 m, en escalier. Il est donc tracé par
-les shaders, d'après `coast_mask.png` (`make_tiles.py`) : la terre du MNT 30 m floutée
-par une gaussienne d'un pixel, bornée à ≥ 0,55 au centre des pixels de terre et ≤ 0,45 au
-centre des pixels de mer, pour que le seuil 0,5 passe toujours entre les deux (ni îlot
-d'un pixel ni chenal étroit perdus). `terrain_tile.gdshader` élimine les pixels du
-terrain que le masque met en mer, sous `coast_cut_height` (8 m sur les feuilles,
-davantage sur les tuiles grossières, dont les triangles débordent plus) : le seuil évite
-de trouer les falaises, et les tuiles sont rendues des deux côtés pour qu'une fente au
-pied d'une paroi montre son envers plutôt que le ciel. `sea.gdshader` élimine la mer là
-où le masque met de la terre, à moins de 60 m de la côte des pixels (plus loin, les
-mipmaps du masque lues au bord de l'emprise éliminaient la mer en deux traits), et
-estime près du rivage la distance par le masque, `(0,5 − masque) × 75 m`, pour que le
-ressac colle au rivage lissé.
-
-F4 colore les tuiles selon leur niveau (rouge pour 0 … violet pour 5).
-
-## L'altitude du sol
-
-La caméra ne traverse pas le relief : elle reste au moins 5 m au-dessus du sol, ou de la
-mer. Plutôt qu'une collision avec le maillage (un million de triangles), le jeu lit
-l'altitude dans la grille du MNT : c'est direct, possible partout et sans moteur physique.
-
-`dem_to_collision_grid.py` écrit le MNT 120 m tel quel dans `kerguelen_height_120.bin` :
-des float32 little-endian sans en-tête, 1500 colonnes × 1625 lignes (9,75 Mo), ligne 0 au
-nord, nodata à 0. `Terrain.ground_height(x, z)` y lit les quatre altitudes autour du point
-et interpole entre elles.
-
-L'interpolation suit les **triangles du maillage affiché**, sinon les pieds flotteraient
-ou s'enfonceraient. Sur 400 points tirés au hasard (à plus de 30 m d'altitude), l'écart au
-maillage est inférieur à 1 cm ; avec une interpolation bilinéaire, il atteint 6 m. La
-grille correspond au LOD 120 m, donc aux tuiles du niveau 3 : sur les tuiles plus fines,
-le sol affiché peut s'écarter de quelques mètres à quelques dizaines de mètres sur les
-crêtes. Pour le vol, la marge de 5 m suffit le plus souvent ; une grille 30 m (les
-altitudes des feuilles) le corrigerait.
-
-## Les commandes
-
-| Touche | Action |
-|---|---|
-| souris | regarder |
-| Z Q S D | avancer, se décaler, reculer (touches physiques : W A S D sur QWERTY) |
-| Espace / Maj | monter / descendre |
-| molette | vitesse × 1,25 ou ÷ 1,25 |
-| Échap / clic | libérer / reprendre la souris |
-| F1 | aide des commandes |
-| F2 | tous les noms |
-| F3 | HUD, barre des familles, aide et minimap |
-| `&` … `à` | une famille de noms (rangée des chiffres) |
-| Tab | menu des lieux |
-| F4 | tuiles du terrain colorées par niveau |
-
-L'aide (F1) lit ses touches dans l'`InputMap` : changer un raccourci dans
-`project.godot` la met à jour.
-
 ## Les noms de lieux
 
 Chaque lieu du `.glb` reçoit une **icône** (`Sprite3D`) et son **nom** (`Label3D`),
@@ -279,11 +318,49 @@ Le marqueur est une colonne de lumière et une pointe, à la couleur de la famil
 La pointe tombe avec des rebonds, puis flotte et tourne. Il disparaît quand on arrive sur
 place.
 
+## L'altitude du sol
+
+La caméra ne traverse pas le relief : elle reste au moins 5 m au-dessus du sol, ou de la
+mer. Plutôt qu'une collision avec le maillage (un million de triangles), le jeu lit
+l'altitude dans la grille du MNT : c'est direct, possible partout et sans moteur physique.
+
+`dem_to_collision_grid.py` écrit le MNT 120 m tel quel dans `kerguelen_height_120.bin` :
+des float32 little-endian sans en-tête, 1500 colonnes × 1625 lignes (9,75 Mo), ligne 0 au
+nord, nodata à 0. `Terrain.ground_height(x, z)` y lit les quatre altitudes autour du point
+et interpole entre elles.
+
+L'interpolation suit les **triangles du maillage affiché**, sinon les pieds flotteraient
+ou s'enfonceraient. Sur 400 points tirés au hasard (à plus de 30 m d'altitude), l'écart au
+maillage est inférieur à 1 cm ; avec une interpolation bilinéaire, il atteint 6 m. La
+grille correspond au LOD 120 m, donc aux tuiles du niveau 3 : sur les tuiles plus fines,
+le sol affiché peut s'écarter de quelques mètres à quelques dizaines de mètres sur les
+crêtes. Pour le vol, la marge de 5 m suffit le plus souvent ; une grille 30 m (les
+altitudes des feuilles) le corrigerait.
+
+## Les noms : de l'USD au glTF
+
+Godot n'importe pas l'USD. `export_gltf.py` fait lire `kerguelen.usda` par Blender
+(même import que `build_scene.py`, [08-blender.md](08-blender.md)), puis écrit un `.glb`.
+C'est ainsi que le projet affichait le terrain avant les tuiles ; aujourd'hui, le jeu
+n'en garde que les **toponymes** (le LOD 600, le plus léger, suffit : son maillage est
+supprimé au lancement). L'export reste complet, pour qui voudrait le terrain d'un seul
+bloc dans un autre moteur :
+
+| Contenu | Dans le `.glb` | Adaptation |
+|---|---|---|
+| Maillage | le LOD choisi (`-- --lod 600` pour un fichier léger), normales | seul le jeu d'UV `st` : glTF ne connaît pas l'UDIM, `st_x3` / `st_x4` sont retirées |
+| Albedo, normal map | textures du matériau | |
+| Rugosité | texture *metallicRoughness* (G = rugosité) | calculée depuis le masque d'eau : glTF n'a pas de *Multiply Add* |
+| Toponymes | un nœud par lieu (`Names/Peaks/Mont_Ross`) | attributs `kerguelen:*` en *extras* glTF : `node.get_meta("extras")["kerguelen:name"]` |
+| Repère | X est, Y haut, −Z nord, 1 unité = 1 m, comme l'USD | la rotation Y-up → Z-up de l'import Blender est figée dans les données (`bake_root_rotation`) |
+
+Le `.glb` et le cache `godot/.godot/` ne sont pas versionnés.
+
 ## Repères d'implémentation
 
-Ces scripts ont été écrits à la main, pour apprendre Godot (les shaders de la mer et des
-nuages exceptés, décrits plus haut). Les notes ci-dessous sont les points qui ont demandé
-réflexion.
+La plupart des scripts ont été écrits à la main, pour apprendre Godot ; le terrain par
+tuiles et les shaders de la mer et des nuages, décrits plus haut, sont l'œuvre de Claude.
+Les notes ci-dessous sont les points qui ont demandé réflexion.
 
 ### Caméra libre (`fly_camera.gd`)
 
@@ -314,6 +391,18 @@ réflexion.
 - `CameraUtils.min_altitude(terrain, pos, margin)` : le plus haut du sol et de la mer,
   plus une marge. La marge est un paramètre, elle dépend de la caméra.
 
+### Minimap (`mini_map.gd`)
+
+- La carte est une image fixe, `kerguelen_minimap.png` (`minimap_texture.py`, 120 m par
+  pixel) : teintes d'altitude et ombrage du MNT, glaciers OSM, lacs, mer en dégradé selon
+  la distance à la côte, trait de côte foncé tracé après réduction.
+- Monde → carte : `u = (x + 90 000) / 180 000`, `v = (z + 110 000) / 195 000` (même
+  emprise que le reste du projet), bornés à [0, 1] : hors de l'emprise, la flèche reste
+  au bord. La flèche tourne avec le cap de la caméra ; un lieu marqué y apparaît comme une
+  épingle qui pulse.
+- Mipmaps à l'import et filtre *Linear Mipmap* : la carte est affichée à ~230 px de large,
+  sans mipmaps le trait de côte scintillerait.
+
 ### HUD (`hud.gd`)
 
 Rafraîchi toutes les 0,2 s. Tableau à deux colonnes construit dans `_ready()` depuis
@@ -331,7 +420,8 @@ Vitesse lissée par une moyenne glissante (`SPEED_SMOOTHING`).
 ### Noms (`place_labels.gd`, `legend_bar.gd`)
 
 - `Sprite3D` et `Label3D` en `billboard` et `fixed_size`, sur un ancrage remonté de 30 m
-  (les lieux sont posés sur le MNT 30 m, le maillage est en 120 m). Le décalage du texte
+  (les lieux sont posés sur le MNT 30 m ; les tuiles lointaines, plus grossières, peuvent
+  passer au-dessus). Le décalage du texte
   se déduit des `pixel_size` et de la taille de l'icône.
 - Famille d'après `kerguelen:kind` (`FAMILY_OF_KIND`, copie de `FAMILIES` de
   `names_to_usd.py`) ; distance d'après `LABEL_DISTANCE_BY_FAMILY` (distance 3D :
@@ -401,11 +491,34 @@ carrés de 10 km (`subdivide_width`, `subdivide_depth` du `PlaneMesh`).
 ## Les images de cette page
 
 `scripts/doc_godot.gd` est un script `SceneTree` : il charge `main.tscn` sans rien
-modifier au projet, pilote la caméra, le menu et le marqueur, affiche les nuages le temps
-d'une capture, et capture le viewport. Il
-lui faut un écran : la fenêtre s'ouvre puis se ferme seule.
+modifier au projet, pilote la caméra, le menu et le marqueur, affiche les nuages et
+la teinte des tuiles le temps d'une capture, et capture le viewport. Il lui faut un
+écran : la fenêtre s'ouvre puis se ferme seule. Avant chaque capture, il attend que les
+tuiles de la vue soient chargées.
 
 ```bash
 godot --path godot -s "$PWD/scripts/doc_godot.gd"     # → output/doc_renders/godot_*.png
-python scripts/doc_figures.py godot_vue godot_depart godot_menu godot_marqueur godot_mer godot_nuages
+python scripts/doc_figures.py godot_vue godot_depart godot_tuiles godot_menu \
+    godot_marqueur godot_mer godot_nuages godot_quadtree godot_cote
 ```
+
+L'animation du README vient de `scripts/doc_godot_video.gd` : un vol de caméra scripté
+en trois plans (le mont Ross, la mer près de l'île Longue, le golfe du Morbihan),
+enregistré par le *Movie Maker* de Godot (`--write-movie`). Celui-ci fait avancer le
+temps du jeu d'exactement 1/15 s par image, quelle que soit la durée du rendu : les
+vagues restent fluides même si la machine est lente. Avant chaque plan, la caméra
+attend sur place que les tuiles soient chargées ; ces images d'attente sont retirées.
+
+```bash
+rm -rf output/doc_renders/video && mkdir -p output/doc_renders/video
+godot --path godot --resolution 1280x720 --fixed-fps 15 \
+    --write-movie "$PWD/output/doc_renders/video/frame.png" -s "$PWD/scripts/doc_godot_video.gd"
+python scripts/doc_figures.py kerguelen_vol          # → docs/img/index/kerguelen_vol.webp
+```
+
+L'animation est en WebP plutôt qu'en GIF : 5 Mo au lieu de 37 (le GIF, limité à 256
+couleurs, code mal le scintillement des vagues).
+
+---
+
+[← 8. Blender](08-blender.md) · [Sommaire](README.md) · [Glossaire](glossaire.md)

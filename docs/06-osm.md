@@ -150,3 +150,7 @@ qui est saturé : voir [installation.md](installation.md).
 
 Les figures de cette page : `python scripts/doc_figures.py osm_noms osm_familles
 osm_sommet osm_lacs`.
+
+---
+
+[← 5. La texture](05-textures.md) · [Sommaire](README.md) · [7. L'USD →](07-usd.md)

@@ -235,6 +235,8 @@ la limite des neiges et le pied des parois deviennent des courbes lisses. Avec
   sur sa tuile. Calculer `st` × f dans le shader (`UsdTransform2d`) serait plus léger,
   mais Storm 24.11 (usdview) ne compile pas `UsdTransform2d` combiné à une texture
   UDIM, et glTF / Godot n'ont que des jeux d'UV. Coût : +50 % sur les `.usdc`.
+- **Dans Godot** : les tuiles les plus fines du terrain recopient l'albedo 7,5 m
+  ([09-godot.md](09-godot.md#le-terrain-par-tuiles)).
 - **Limites** : la normal map reste à 30 m. Le filtrage ne traverse pas les bords de
   tuile, d'où une couture possible d'un texel, visible en vue lointaine dans usdview
   au facteur 4 (ligne fine sur la calotte Cook).
@@ -265,3 +267,7 @@ transparence).
 
 Les figures de cette page : `python scripts/doc_figures.py tex_apercu tex_couches
 tex_regle tex_canaux tex_stockage tex_glaciers tex_neige tex_modis tex_udim`.
+
+---
+
+[← 4. La normal map](04-normal-map.md) · [Sommaire](README.md) · [6. Les noms (OSM) →](06-osm.md)

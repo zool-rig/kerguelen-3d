@@ -1,16 +1,24 @@
 # Kerguelen 3D
 
-Le relief réel de l'archipel des Kerguelen, en 3D.
+Le relief réel de l'archipel des Kerguelen, en 3D : du modèle numérique de terrain
+satellite à un fichier USD riche, une scène Blender et un jeu Godot où l'on survole l'île.
 
-À partir du modèle numérique de terrain Copernicus GLO-30 (pixel d'environ 30 m) et
-d'OpenStreetMap, une chaîne de scripts produit :
+![Survol de l'archipel dans le projet Godot : le mont Ross, la mer et son écume près de l'île Longue, puis les îles du golfe du Morbihan avec leurs noms](docs/img/index/kerguelen_vol.webp)
 
-- **un fichier USD** (`output/kerguelen.usda`) : maillages à plusieurs résolutions
-  (30, 60, 120, 600 m, au choix par variantSet), matériau avec normal map et texture
-  procédurale (neige, roche, éboulis, végétation, lacs) calée sur des données réelles,
-  et ~1 200 noms de lieux (sommets, lacs, îles, baies…) posés sur le relief ;
+*Vol scripté dans le projet Godot (`scripts/doc_godot_video.gd`) : arrivée sur le mont
+Ross, la mer près de l'île Longue, puis les îles du golfe du Morbihan avec leurs noms.*
+
+À partir du modèle numérique de terrain **Copernicus GLO-30** (un pixel d'environ 30 m)
+et d'**OpenStreetMap**, une chaîne de scripts produit :
+
+- **un fichier USD** (`output/kerguelen.usda`) : maillages à plusieurs résolutions (30,
+  60, 120, 600 m et un maillage adaptatif, au choix par variantSet), matériau avec
+  normal map et texture procédurale (neige, roche, éboulis, végétation, lacs) calée sur
+  des données réelles, et ~1 200 noms de lieux (sommets, lacs, îles, baies…) posés sur
+  le relief ;
 - **une scène Blender** reconstruite à partir de cet USD ;
-- **un projet Godot** où l'on survole l'île, avec les noms des lieux.
+- **un projet Godot** où l'on survole l'île : terrain qui s'affine quand on s'approche
+  (jusqu'à 30 m), mer animée, noms des lieux, menu de recherche et vol automatique.
 
 ![L'archipel des Kerguelen vu du sud : la calotte Cook enneigée à gauche, les fjords et la péninsule Courbet à droite](docs/img/kerguelen.jpg)
 
@@ -18,10 +26,32 @@ d'OpenStreetMap, une chaîne de scripts produit :
 
 ![Le Mont Ross enneigé au-dessus de versants herbeux, la mer au premier plan](docs/img/kerguelen_ross.jpg)
 
-*Le Mont Ross (1 850 m), point culminant de l'archipel : maillage à 30 m, relief réel (×1).*
+*Le mont Ross (1 850 m), point culminant de l'archipel : maillage à 30 m, relief réel (×1).*
 
-Le dépôt ne contient que le code et la documentation : les données se téléchargent, tout
-le reste se régénère avec les scripts.
+## Du satellite au jeu, en neuf étapes
+
+![Une vignette par étape : relief, maillage, maillage adaptatif, normal map, texture, noms, USD, Blender, Godot](docs/img/index/parcours.jpg)
+
+Chaque étape a sa page dans [docs/](docs/README.md), à lire dans l'ordre :
+
+1. [**Le relief**](docs/01-mnt.md) : le MNT Copernicus est reprojeté sur une grille en
+   mètres centrée sur l'archipel.
+2. [**Le maillage**](docs/02-maillage.md) : un sommet par pixel, la côte découpée
+   proprement, plusieurs résolutions (LOD).
+3. [**Le maillage adaptatif**](docs/03-rtin.md) : grands triangles sur les pentes
+   régulières, petits sur les crêtes (RTIN) ; 25 fois moins de sommets que la grille 30 m.
+4. [**La normal map**](docs/04-normal-map.md) : le détail du relief 30 m rendu à
+   l'éclairage d'un maillage léger.
+5. [**La texture**](docs/05-textures.md) : des règles déduisent du relief ce qui couvre
+   le sol, calées sur des images satellite et sur MODIS.
+6. [**Les noms**](docs/06-osm.md) : toponymes, glaciers et lacs d'OpenStreetMap.
+7. [**L'USD**](docs/07-usd.md) : un fichier racine qui assemble tout, avec des variants
+   pour choisir maillage et textures.
+8. [**Blender**](docs/08-blender.md) : la scène reconstruite par script depuis l'USD.
+9. [**Godot**](docs/09-godot.md) : le survol de l'île, terrain par tuiles, mer, noms.
+
+Un [glossaire](docs/glossaire.md) explique les termes (MNT, LOD, UDIM, splat map,
+payload…).
 
 ## Installation
 
@@ -40,21 +70,19 @@ changé ; `-f` recalcule tout.
 
 ```bash
 scripts/build_all.sh blender               # + scenes/kerguelen.blend
-scripts/build_all.sh godot                 # + terrain et icônes du projet Godot
+scripts/build_all.sh udim godot            # + textures 7,5 m et tout ce que lit le projet Godot (~15 min)
 godot --path godot                         # survol de l'île
-scripts/build_all.sh all                   # tout, textures UDIM 10 m et 7,5 m comprises (~10 min de plus)
+scripts/build_all.sh all                   # tout
 ```
 
 En cas de problème : [docs/installation.md](docs/installation.md) (installation pas à pas,
 dépannage).
-
-## Documentation
-
-Le détail de chaque étape (options, conventions, choix et mesures) est dans
-[docs/](docs/README.md).
 
 ## Données
 
 Copernicus DEM GLO-30 (© DLR, © Airbus, programme Copernicus), OpenStreetMap
 (© contributeurs OpenStreetMap, ODbL), paysages radiométriques MODIS (Lemettais et al.
 2025). Détail et licences : [docs/sources.md](docs/sources.md).
+
+Le dépôt ne contient que le code et la documentation : les données se téléchargent, tout
+le reste se régénère avec les scripts.

@@ -75,7 +75,7 @@ sur la même emprise) et en fait autant de maillages :
 |---|---|---|---|---|
 | 30 m | 6000 × 6500 | 8,1 M | 392 Mo | tout le détail du MNT, lourd |
 | 60 m | 3000 × 3250 | 2,1 M | 101 Mo | |
-| 120 m | 1500 × 1625 | 0,54 M | 26 Mo | défaut : Blender, Godot |
+| 120 m | 1500 × 1625 | 0,54 M | 26 Mo | défaut de l'USD et de Blender |
 | 600 m | 300 × 325 | 27 k | 1,3 Mo | tests rapides, vue lointaine |
 
 Diviser le pas par 2 multiplie le nombre de sommets par 4. Une grille régulière
@@ -91,7 +91,9 @@ gdalwarp élargirait l'emprise et les UV ne s'aligneraient plus ; le script refu
 Dans l'USD, les LOD sont les variants d'un même prim `/Kerguelen/Terrain`, chargés
 en payload : on en choisit un, les autres ne sont pas lus (voir [07-usd.md](07-usd.md)).
 Un seul LOD est actif à la fois sur toute l'île, donc pas de fissure entre
-résolutions ; le problème se posera avec un découpage en tuiles.
+résolutions. Le jeu Godot, lui, découpe le terrain en tuiles de résolutions différentes
+selon la distance, et des jupes bouchent les fissures entre elles
+([09-godot.md](09-godot.md#le-terrain-par-tuiles)).
 
 ## Commandes
 
@@ -126,3 +128,7 @@ Préférer `.usdc` (binaire) ; `.usda` seulement pour inspecter, avec `--step 8`
 Les figures de cette page : `python scripts/doc_figures.py maillage_grille
 maillage_cote maillage_lods` et `blender -b --python scripts/doc_renders.py --
 maillage_ross_lod120`.
+
+---
+
+[← 1. Le relief](01-mnt.md) · [Sommaire](README.md) · [3. Le maillage adaptatif →](03-rtin.md)

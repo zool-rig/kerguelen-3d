@@ -155,8 +155,9 @@ Y-up droit : avec X à l'est et Y en haut, Z pointe vers le sud.
 - **Blender** importe tout le matériau UsdPreviewSurface. Il n'a pas de sélecteur de
   variants : `build_scene.py` écrit un petit calque qui fixe les sélections avant
   l'import ([08-blender.md](08-blender.md)).
-- **Godot** ne lit pas l'USD : `export_gltf.py` passe par Blender et le glTF
-  ([09-godot.md](09-godot.md)).
+- **Godot** ne lit pas l'USD : il affiche des tuiles taillées dans le MNT et les
+  textures (`make_tiles.py`), et reçoit les noms par un glTF exporté de Blender
+  (`export_gltf.py`, [09-godot.md](09-godot.md)).
 
 ## Commandes
 
@@ -176,3 +177,7 @@ venant après les maillages, le relancer après `splat_to_albedo.py` et après
 
 Les figures de cette page : `python scripts/doc_figures.py usd_variants usd_fichiers
 usd_materiau` (rendus Storm par `usdrecord`, dans `output/doc_renders/`).
+
+---
+
+[← 6. Les noms (OSM)](06-osm.md) · [Sommaire](README.md) · [8. Blender →](08-blender.md)

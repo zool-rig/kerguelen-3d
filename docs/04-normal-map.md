@@ -114,3 +114,7 @@ Les figures de cette page : `blender -b --python scripts/doc_renders.py --
 nm_lod600_sans nm_lod600_avec nm_lod30 nm_rtin_sans nm_rtin_avec` (images brutes dans
 `output/doc_renders/`), puis `python scripts/doc_figures.py nm_lod600 nm_rtin
 nm_principe nm_cartes`.
+
+---
+
+[← 3. Le maillage adaptatif](03-rtin.md) · [Sommaire](README.md) · [5. La texture →](05-textures.md)

@@ -21,6 +21,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker  # noqa: E402,F401
+import matplotlib.patches  # noqa: E402,F401
+import matplotlib.lines  # noqa: E402,F401
 import numpy as np  # noqa: E402
 import rasterio  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
@@ -149,6 +151,11 @@ def bare(ax):
 
 def save(fig, path, fmt):
     path.parent.mkdir(parents=True, exist_ok=True)
+    if fmt == "webp":   # animation : (images PIL, durée d'une image en ms)
+        frames, duration = fig
+        frames[0].save(path, save_all=True, append_images=frames[1:], duration=duration,
+                       loop=0, quality=70, method=4)
+        return path.stat().st_size
     buf = io.BytesIO()
     fig.savefig(buf, format="png", facecolor="white", bbox_inches="tight",
                 pad_inches=0.08)
@@ -1899,7 +1906,7 @@ def fig_pipeline():
         "calib": (2.85, 0.8, "05 calibrage\ncalibrate_veg.py", STEP),
         "usd": (8.55, 4.0, "07 kerguelen.usda\nassemble_usd.py", USD_C),
         "blend": (11.2, 5.0, "08 Blender\nbuild_scene.py", DCC),
-        "godot": (11.2, 2.9, "09 Godot\nexport_gltf.py → .glb", DCC),
+        "godot": (11.2, 2.9, "09 Godot\nmake_tiles.py → tuiles", DCC),
     }
     for x, y, text, fc in boxes.values():
         _box(ax, x, y, W, H, text, fc=fc, fs=8)
@@ -1921,9 +1928,12 @@ def fig_pipeline():
     _arrow(ax, right("calib"), left("tex"), color=ORANGE, ls="--")
     ax.text(5.75, 1.2, "valeurs reportées\ndans PARAMS", fontsize=7.5, color=ORANGE,
             style="italic", ha="left")
-    _arrow(ax, right("usd"), left("godot"))
-    ax.text(10.55, 3.55, "via Blender", fontsize=7.5, color=MUTED, style="italic",
+    _arrow(ax, right("usd"), left("godot"), ls="--")
+    ax.text(10.35, 3.6, "noms (glTF)", fontsize=7.5, color=MUTED, style="italic",
             ha="center")
+    _arrow(ax, right("tex"), left("godot"))
+    ax.text(9.6, 2.35, "MNT 30 m + albedo 7,5 m", fontsize=7.5, color=MUTED,
+            style="italic", ha="center")
     for x, label in [(1.12, "sources"), (3.97, "préparation"), (6.82, "produits"),
                      (9.67, "assemblage"), (12.32, "logiciels")]:
         ax.text(x, 7.25, label, ha="center", fontsize=9, color=MUTED)
@@ -1933,6 +1943,58 @@ def fig_pipeline():
     ax.set_ylim(0, 7.5)
     ax.axis("off")
     return fig
+
+
+def _crop_frac(im, box):
+    """Recadre une image PIL avec une boîte en fractions (x0, y0, x1, y1)."""
+    w, h = im.size
+    return im.crop((round(box[0] * w), round(box[1] * h), round(box[2] * w), round(box[3] * h)))
+
+
+@figure("index", "parcours")
+def fig_parcours():
+    """Le parcours en images : une vignette par étape, du MNT au jeu."""
+    steps = [
+        ("1. Le relief (MNT)", IMG / "mnt/mnt_relief.jpg", (0.08, 0.18, 0.92, 0.66)),
+        ("2. Le maillage", IMG / "maillage/maillage_ross_lod120.jpg", (0, 0, 1, 1)),
+        ("3. Le maillage adaptatif", IMG / "rtin/rtin_ross.jpg", (0, 0, 1, 1)),
+        ("4. La normal map", RAW_RENDERS / "nm_lod600_avec.png", (0, 0, 1, 1)),
+        ("5. La texture", IMG / "textures/tex_apercu.jpg", (0.53, 0.12, 0.98, 0.6)),
+        ("6. Les noms (OSM)", IMG / "osm/osm_noms.jpg", (0.05, 0.25, 0.95, 0.75)),
+        ("7. L'USD", RAW_RENDERS / "storm_lod30_rtin20_c60_tex10m.png", (0, 0, 1, 1)),
+        ("8. Blender", RAW_RENDERS / "screen_noms.png", (0, 0.05, 1, 0.95)),
+        ("9. Godot", RAW_RENDERS / "godot_vue.png", (0.25, 0.3, 0.8, 0.76)),
+    ]
+    fig, axes = plt.subplots(3, 3, figsize=(12, 7.4), layout="constrained")
+    for ax, (title, path, box) in zip(axes.flat, steps):
+        im = _crop_frac(Image.open(path).convert("RGB"), box)
+        # vignettes au format 16:9, recadrées au centre
+        w, h = im.size
+        if w / h > 16 / 9:
+            nw = round(h * 16 / 9)
+            im = im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
+        else:
+            nh = round(w * 9 / 16)
+            im = im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
+        im = im.resize((640, 360), Image.LANCZOS)
+        ax.imshow(np.asarray(im))
+        ax.set_title(title, loc="left", fontsize=11)
+        ax.axis("off")
+    return fig
+
+
+@figure("index", "kerguelen_vol", fmt="webp")
+def fig_kerguelen_vol():
+    """Animation du README : vol scripté dans Godot (doc_godot_video.gd)."""
+    import json
+    d = RAW_RENDERS / "video"
+    if not (d / "keep.json").exists():
+        sys.exit(f"{d}/keep.json manque : voir l'en-tête de scripts/doc_godot_video.gd")
+    info = json.loads((d / "keep.json").read_text())
+    drop = set(info["drop"])
+    frames = [Image.open(d / f"frame{i:08d}.png").convert("RGB").resize((640, 360), Image.LANCZOS)
+              for i in range(info["frames"]) if i not in drop]
+    return frames, round(1000 / info["fps"])
 
 
 # --- page 08-blender.md ---------------------------------------------------
@@ -2013,6 +2075,142 @@ def fig_godot_mer():
 def fig_godot_nuages():
     """Godot : la couche de nuages à 1 500 m et ses ombres, vue oblique à 6 km."""
     return screenshot("godot_nuages", width=1300)
+
+
+@figure("godot", "godot_tuiles")
+def fig_godot_tuiles():
+    """Godot : la même vue, rendu normal et tuiles colorées par niveau (F4)."""
+    panels = []
+    for name in ("godot_tuiles_a", "godot_tuiles_b"):
+        path = RAW_RENDERS / f"{name}.png"
+        if not path.exists():
+            sys.exit(f"{path} manque : godot --path godot -s \"$PWD/scripts/doc_godot.gd\"")
+        im = _crop_frac(Image.open(path).convert("RGB"), (0, 0.3, 1, 1))
+        panels.append(im.resize((900, round(900 * im.height / im.width)), Image.LANCZOS))
+    fig, axes = plt.subplots(1, 2, figsize=(12, 2.85), layout="constrained")
+    for ax, im, title in zip(axes, panels, ["Rendu normal",
+                                            "F4 : tuiles teintées selon leur niveau"]):
+        ax.imshow(np.asarray(im))
+        ax.set_title(title, loc="left")
+        ax.axis("off")
+    handles = [matplotlib.patches.Patch(color=c, label=f"niveau {i} ({30 * 2 ** (5 - i)} m)")
+               for i, c in enumerate(TILE_COLORS)]
+    fig.legend(handles=handles, loc="outside lower center", ncol=6, frameon=False, fontsize=8)
+    return fig
+
+
+# Couleurs de LEVEL_COLORS (terrain_tiles.gd)
+TILE_COLORS = [(0.9, 0.3, 0.3), (0.9, 0.6, 0.2), (0.9, 0.9, 0.3),
+               (0.3, 0.8, 0.3), (0.3, 0.6, 0.9), (0.7, 0.4, 0.9)]
+
+
+def _tiles_selection(cam, k=469.0, pixel_error=4.0):
+    """Tuiles affichées pour une caméra (x, y, z Godot), même règle que terrain_tiles.gd
+    (toutes supposées chargées). k : pixels pour 1 m à 1 m (720 px, fov 75°)."""
+    import json
+    index = json.loads((ROOT / "godot/assets/tiles/tiles.json").read_text())
+    levels, cells, leaf = index["levels"], index["tile_cells"], index["leaf_spacing"]
+    ox, oz = index["origin"]
+    tiles = {}
+    for key, (hmin, hmax) in index["tiles"].items():
+        lv, tx, ty = map(int, key.split("/"))
+        spacing = leaf * 2 ** (levels - 1 - lv)
+        size = spacing * cells
+        bottom = hmin - max(spacing, 20.0)
+        lo = np.array([ox + tx * size, bottom, oz + ty * size])
+        tiles[(lv, tx, ty)] = (spacing, lo, lo + [size, hmax - bottom, size])
+    cam = np.asarray(cam, float)
+    shown = []
+
+    def select(key):
+        spacing, lo, hi = tiles[key]
+        children = [c for c in ((key[0] + 1, 2 * key[1] + i, 2 * key[2] + j)
+                                for j in (0, 1) for i in (0, 1)) if c in tiles]
+        d = max(np.linalg.norm(cam - np.clip(cam, lo, hi)), 1.0)
+        if children and spacing * k / d > pixel_error:
+            for c in children:
+                select(c)
+        else:
+            shown.append(key)
+    select((0, 0, 0))
+    return [(key, tiles[key]) for key in shown]
+
+
+@figure("godot", "godot_quadtree", fmt="png")
+def fig_godot_quadtree():
+    """Godot : tuiles choisies vues de dessus, pour la caméra de la figure godot_tuiles."""
+    ross = np.array([-445.0, 1850.0, 26867.0])
+    cams = [("Au-dessus du mont Ross, à 5,4 km d'altitude", ross + [7000, 3500, 17000]),
+            ("Au-dessus de la péninsule Courbet, à 800 m", np.array([50000.0, 800, -15000]))]
+    h = read_dem(PROC / "kerguelen_local_120.tif", decimate=2)
+    land = np.where(h > 1, 0.82, 1.0)
+    fig, axes = plt.subplots(1, 2, figsize=(11, 6), layout="constrained")
+    for ax, (title, cam) in zip(axes, cams):
+        ax.imshow(land, cmap="gray", vmin=0, vmax=1,
+                  extent=[EXTENT[0] / 1000, EXTENT[2] / 1000, EXTENT[1] / 1000, EXTENT[3] / 1000])
+        counts = [0] * 6
+        for (lv, _, _), (spacing, lo, hi) in _tiles_selection(cam):
+            counts[lv] += 1
+            # Godot : z vers le sud ; carte : y vers le nord
+            x0, x1, y0, y1 = lo[0] / 1000, hi[0] / 1000, -hi[2] / 1000, -lo[2] / 1000
+            ax.add_patch(matplotlib.patches.Rectangle(
+                (x0, y0), x1 - x0, y1 - y0, fc=TILE_COLORS[lv] + (0.45,),
+                ec=TILE_COLORS[lv], lw=0.8))
+        ax.plot(cam[0] / 1000, -cam[2] / 1000, marker="*", ms=14, color="black", mec="white")
+        ax.set_xlim(EXTENT[0] / 1000, EXTENT[2] / 1000)
+        ax.set_ylim(EXTENT[1] / 1000, EXTENT[3] / 1000)
+        ax.set_title(f"{title} : {sum(counts)} tuiles", loc="left")
+        ax.set_xlabel("km vers l'est")
+        ax.set_aspect("equal")
+    axes[0].set_ylabel("km vers le nord")
+    handles = [matplotlib.patches.Patch(color=c, label=f"niveau {i} : pas {30 * 2 ** (5 - i)} m")
+               for i, c in enumerate(TILE_COLORS)]
+    handles.append(matplotlib.lines.Line2D([], [], marker="*", ls="", ms=12, color="black",
+                                           label="caméra"))
+    fig.legend(handles=handles, loc="outside lower center", ncol=7, frameon=False, fontsize=8)
+    return fig
+
+
+@figure("godot", "godot_cote", fmt="png")
+def fig_godot_cote():
+    """Godot : trait de côte des tuiles, en escalier puis tracé par le masque lissé."""
+    x, y, size = 30200.0, -22000.0, 2400.0     # côte de l'île Longue (projection locale)
+    col0, row0, n, _ = window_m(x, y, size, 30)
+    win = (col0 - col0 % 4, row0 - row0 % 4, n, n)   # aligné sur les sommets du niveau 3
+    h = read_dem(PROC / "kerguelen_local_30.tif", window=win)
+    h = np.nan_to_num(h)
+    land = h > 1
+    col0, row0, n, _ = win
+    mask = np.asarray(Image.open(ROOT / "godot/assets/tiles/coast_mask.png").convert("L"),
+                      dtype=float)[row0:row0 + n, col0:col0 + n] / 255
+    ext = km_extent(win, 30)
+    # centres des pixels, en km
+    xs = np.linspace(ext[0], ext[1], n, endpoint=False) + 0.015
+    ys = np.linspace(ext[3], ext[2], n, endpoint=False) - 0.015
+    tile_h = np.where(land, h, -20.0)          # altitudes des tuiles : mer à −20 m
+
+    fig, axes = plt.subplots(1, 2, figsize=(11, 5.6), layout="constrained")
+    ax = axes[0]
+    ax.imshow(mask, cmap="gray", vmin=0, vmax=1, extent=ext, interpolation="nearest")
+    ax.contour(xs, ys, mask, levels=[0.5], colors=[BLUE], linewidths=2)
+    ax.set_title("coast_mask.png : la terre floutée, seuil 0,5 (bleu)", loc="left")
+    ax = axes[1]
+    ax.imshow(np.where(land, 0.75, 0.93), cmap="gray", vmin=0, vmax=1, extent=ext,
+              interpolation="nearest")
+    ax.contour(xs[::4], ys[::4], tile_h[::4, ::4], levels=[0.0], colors=[ORANGE],
+               linewidths=1.5, linestyles="--")
+    ax.contour(xs, ys, tile_h, levels=[0.0], colors=[RED], linewidths=1.5)
+    ax.contour(xs, ys, mask, levels=[0.5], colors=[BLUE], linewidths=2)
+    ax.set_title("Pixels de terre (gris) et côtes", loc="left")
+    ax.legend(handles=[
+        matplotlib.lines.Line2D([], [], color=ORANGE, ls="--", label="tuile de niveau 3 (pas 120 m)"),
+        matplotlib.lines.Line2D([], [], color=RED, label="tuile de niveau 5 (pas 30 m)"),
+        matplotlib.lines.Line2D([], [], color=BLUE, lw=2, label="masque lissé, à tous les niveaux"),
+    ], loc="upper right", fontsize=8, framealpha=0.9)
+    for ax in axes:
+        bare(ax)
+    scalebar(axes[1], 0.5, ext[0] + 0.08, ext[2] + 0.08)
+    return fig
 
 
 def main(argv=None):

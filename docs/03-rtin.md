@@ -207,3 +207,7 @@ sa normal map (`dem_to_normalmap.py --mesh`). Dans Blender :
 Les figures de cette page : `python scripts/doc_figures.py rtin_decoupe rtin_erreur
 rtin_fissure rtin_passes rtin_seuils rtin_mer rtin_adaptatif rtin_gains` et
 `blender -b --python scripts/doc_renders.py -- rtin_ross`.
+
+---
+
+[← 2. Le maillage](02-maillage.md) · [Sommaire](README.md) · [4. La normal map →](04-normal-map.md)
