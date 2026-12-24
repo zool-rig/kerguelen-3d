@@ -10,15 +10,16 @@
 #     godot_vue        le mont Ross depuis le sud-est, aide masquée (F1) : noms et icônes
 #     godot_menu       menu des lieux (Tab) avec une recherche
 #     godot_marqueur   marqueur posé sur le mont Ross
-#     godot_mer        la mer près de l'île Longue : vagues, reflet, écume, écueils
+#     godot_mer        la mer près de l'île Longue : vagues, reflet, écume, ressac
 #     godot_nuages     la couche de nuages (cachée dans main.tscn) et ses ombres
 # Après chaque téléport de la caméra, la mesure de vitesse du HUD (moyenne glissante)
 # est remise à zéro (reset_hud) : sinon elle affiche encore des dizaines de km/h après
-# plusieurs secondes.
+# plusieurs secondes. Avant chaque capture, wait_tiles attend que le terrain par tuiles
+# ait fini de charger les niveaux fins de la vue.
 extends SceneTree
 
 const ROSS := Vector3(-445.0, 1850.0, 26867.0)   # Godot : (est, haut, −nord)
-const LONGUE := Vector3(30855.0, 0.0, 22585.0)   # mer à 300 m de la côte, près d'écueils
+const LONGUE := Vector3(30855.0, 0.0, 22585.0)   # mer à 300 m de la côte
 var out_dir: String
 var main: Node
 
@@ -32,6 +33,7 @@ func _initialize() -> void:
 
 
 func shot(name: String) -> void:
+	await wait_tiles()
 	for i in 3:
 		await process_frame
 	var path := out_dir.path_join(name + ".png")
@@ -55,6 +57,17 @@ func reset_hud() -> void:
 	hud.speed = -1.0
 
 
+# Attend que TerrainTiles n'ait plus rien en attente ni en cours pendant 30 images de
+# suite : une tuile chargée peut en demander d'autres (ses enfants) à l'image suivante.
+func wait_tiles(timeout := 30.0) -> void:
+	var tiles: Node = main.get_node("TerrainTiles")
+	var idle := 0
+	var t0 := Time.get_ticks_msec()
+	while idle < 30 and Time.get_ticks_msec() - t0 < timeout * 1000.0:
+		await process_frame
+		idle = idle + 1 if tiles._queue.is_empty() and tiles._loading.is_empty() else 0
+
+
 func wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
@@ -72,7 +85,7 @@ func _run() -> void:
 	await wait(3.0)   # FPS du HUD : moyenne sur 1 s, lente juste après le téléport
 	await shot("godot_vue")
 
-	# 3. la mer de près : vagues, reflet du soleil, écume autour des écueils
+	# 3. la mer de près : vagues, reflet du soleil, écume et ressac le long de la côte
 	main.get_node("HUD").visible = false
 	main.get_node("LegendBar").visible = false
 	place_camera(LONGUE + Vector3(0, 350, 500), LONGUE)

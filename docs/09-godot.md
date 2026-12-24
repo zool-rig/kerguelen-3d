@@ -64,8 +64,7 @@ bloquée au bord sud). À cette distance, aucun nom n'est encore affiché.*
 ![La mer près de l'île Longue : vagues, reflet du soleil, écume le long de la côte](img/godot/godot_mer.jpg)
 
 *La mer à 300 m de la côte de l'île Longue, vue de 350 m : vagues, reflet du soleil,
-écume le long du rivage. (Image à régénérer avec `doc_godot.gd` : elle montre encore
-les anciens écueils et l'écume en motif régulier.)*
+écume et ressac le long du rivage.*
 
 La mer est un seul plan, colorié par un shader (`godot/shaders/sea.gdshader`) d'après la
 **distance à la côte**, lue dans une texture :
