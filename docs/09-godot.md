@@ -12,7 +12,8 @@ d'une mer animée (vagues, écume au rivage). Toutes les
 commandes se lancent depuis la racine du dépôt.
 
 ```bash
-blender -b --python scripts/export_gltf.py      # → godot/assets/terrain/kerguelen_lod120.glb (81 Mo, ~15 s)
+.venv/bin/python scripts/make_tiles.py          # → godot/assets/tiles/ (321 tuiles, 103 Mo, ~40 s ; il faut les UDIM ×4)
+blender -b --python scripts/export_gltf.py -- --lod 600   # → godot/assets/terrain/kerguelen_lod600.glb (toponymes)
 .venv/bin/python scripts/make_icons.py          # → godot/assets/icons/*.png (~1 s)
 .venv/bin/python scripts/sea_to_godot.py        # → godot/assets/terrain/kerguelen_sea_dist.png
 .venv/bin/python scripts/dem_to_collision_grid.py   # → godot/assets/terrain/kerguelen_height_120.bin
@@ -49,7 +50,8 @@ bloquée au bord sud). À cette distance, aucun nom n'est encore affiché.*
 |---|---|
 | `WorldEnvironment` | ciel procédural, brouillard léger (perspective aérienne), tonemapping |
 | `Sun` | soleil rasant du nord-ouest, comme dans Blender ; ombres jusqu'à 40 km |
-| `Terrain` | le `.glb`, et l'altitude du sol en tout point (`terrain.gd`, voir [L'altitude du sol](#laltitude-du-sol)) |
+| `Terrain` | le `.glb` du LOD 600, gardé pour ses toponymes (son maillage est supprimé au lancement), et l'altitude du sol en tout point (`terrain.gd`, voir [L'altitude du sol](#laltitude-du-sol)) |
+| `TerrainTiles` | le relief affiché : quadtree de tuiles chargées selon la distance (`terrain_tiles.gd`, voir [Le terrain par tuiles](#le-terrain-par-tuiles)) |
 | `Sea` | plan de 2 000 km à 0,5 m, sous le trait de côte (1 m), shader `sea.gdshader` (voir [La mer](#la-mer)) |
 | `Clouds` | couche de nuages à 1 500 m et ses ombres (`clouds.gd`), **cachée** : réservée aux futurs modes marche et 4×4 (voir [Les nuages](#les-nuages)) |
 | `FlyCamera` | caméra libre (`fly_camera.gd`), `far` = 1 000 km (l'horizon est à ~700 km vu de 40 km) |
@@ -124,6 +126,56 @@ d'ouest :
 soleil. `TIME` repart à zéro toutes les heures (`rendering/limits/time/time_rollover_secs`) :
 les nuages sautent alors d'environ 30 km.
 
+## Le terrain par tuiles
+
+Un seul maillage pour toute l'île oblige à choisir : fin (30 m, des millions de
+triangles, une texture plafonnée à 16 384 px) ou léger. Le terrain est donc découpé en un
+**quadtree de tuiles** : de près, des tuiles petites et fines ; au loin, de grandes
+tuiles grossières. Toutes ont le même budget : 256 × 256 cellules et une texture de
+1024 px.
+
+| Niveau | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Pas des sommets | 960 m | 480 m | 240 m | 120 m | 60 m | 30 m |
+| Texel de l'albedo | 240 m | 120 m | 60 m | 30 m | 15 m | 7,5 m |
+| Côté d'une tuile | 246 km | 123 km | 61 km | 31 km | 15 km | 7,7 km |
+| Tuiles (avec de la terre) | 1 | 4 | 8 | 23 | 67 | 218 |
+
+**Découpe** (`make_tiles.py`) : la racine couvre 8192 × 8192 pixels du MNT 30 m depuis le
+coin nord-ouest de l'emprise. Le niveau L prend un pixel sur 2^(5−L), au centre des
+pixels comme les maillages USD : les sommets d'un parent sont exactement un sommet sur
+deux de ses enfants, et deux tuiles voisines ont le même bord. Chaque tuile est un
+`.height` (259 × 259 float32 : les 257 × 257 sommets et un anneau de voisins pour des
+normales sans couture) et un `.jpg`. L'albedo des feuilles est recopié des UDIM 7,5 m,
+celui d'un parent est la réduction 2 × 2 de ses quatre enfants, comme une mipmap. Une
+tuile n'existe que s'il y a de la terre dans son emprise (au 30 m, pour qu'un îlot
+entre deux sommets du parent ait quand même ses ancêtres) ; la mer y vaut −20 m, pour
+que la côte plonge sous le plan d'eau. `tiles.json` liste les tuiles avec leur altitude
+min / max. Les `.import` écrits à côté des JPEG demandent à Godot une compression VRAM
+(S3TC / BPTC) et des mipmaps.
+
+**Sélection** (`terrain_tiles.gd`, à chaque image) : on descend depuis la racine tant
+que le pas de la tuile, vu de la caméra, dépasse `pixel_error` (4 px) à l'écran :
+`pas · K / d`, avec `d` la distance à la boîte englobante de la tuile et
+`K = hauteur de l'écran / (2 tan(fov / 2))`. Le texel faisant un quart du pas, il couvre
+alors environ un pixel. On n'affiche les enfants que quand ils sont **tous** chargés :
+sinon le parent reste affiché, et le relief s'affine par paliers sans trou. Les ancêtres
+de ce qui est affiché restent chargés, ce qui permet de reculer sans attendre.
+
+**Chargement en arrière-plan** : la texture par `ResourceLoader.load_threaded_request`,
+les sommets, normales (gradient centré) et UV dans une tâche du `WorkerThreadPool` ;
+seule la création de l'`ArrayMesh` et du nœud se fait sur le thread principal. Six
+chargements au plus en même temps, les tuiles grossières puis les plus proches d'abord.
+Une tuile inutilisée depuis 5 s est libérée. Les indices (grille et jupes) sont les
+mêmes pour toutes les tuiles, calculés une fois.
+
+**Fissures** : là où une tuile touche une voisine plus fine, le bord de la voisine a des
+sommets intermédiaires que la tuile n'a pas. Chaque tuile a une **jupe** : son tour
+dupliqué un pas plus bas (20 m au moins), relié par une bande de triangles verticaux, qui
+bouche la fente.
+
+F4 colore les tuiles selon leur niveau (rouge pour 0 … violet pour 5).
+
 ## L'altitude du sol
 
 La caméra ne traverse pas le relief : elle reste au moins 5 m au-dessus du sol, ou de la
@@ -138,7 +190,10 @@ et interpole entre elles.
 L'interpolation suit les **triangles du maillage affiché**, sinon les pieds flotteraient
 ou s'enfonceraient. Sur 400 points tirés au hasard (à plus de 30 m d'altitude), l'écart au
 maillage est inférieur à 1 cm ; avec une interpolation bilinéaire, il atteint 6 m. La
-grille correspond au LOD 120 m : pour afficher un autre LOD, il faudra la sienne.
+grille correspond au LOD 120 m, donc aux tuiles du niveau 3 : sur les tuiles plus fines,
+le sol affiché peut s'écarter de quelques mètres à quelques dizaines de mètres sur les
+crêtes. Pour le vol, la marge de 5 m suffit le plus souvent ; une grille 30 m (les
+altitudes des feuilles) le corrigerait.
 
 ## Les commandes
 
@@ -154,6 +209,7 @@ grille correspond au LOD 120 m : pour afficher un autre LOD, il faudra la sienne
 | F3 | HUD, barre des familles, aide et minimap |
 | `&` … `à` | une famille de noms (rangée des chiffres) |
 | Tab | menu des lieux |
+| F4 | tuiles du terrain colorées par niveau |
 
 L'aide (F1) lit ses touches dans l'`InputMap` : changer un raccourci dans
 `project.godot` la met à jour.

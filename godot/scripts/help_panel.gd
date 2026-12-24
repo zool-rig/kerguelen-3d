@@ -17,6 +17,7 @@ const ENTRIES := [
 	[["toggle_labels_all"], "Afficher / cacher tous les noms"],
 	[["toggle_hud"], "HUD, barre des familles, aide et minimap"],
 	[["toggle_places"], "Menu des lieux (recherche, filtres)"],
+	[["debug_tiles"], "Tuiles du terrain colorées par niveau"],
 	[["toggle_labels_peaks", "toggle_labels_land"], "Une famille de noms (voir la barre en haut à droite)"],
 ]
 const KEY_COLOR := Color(1.0, 0.85, 0.45)  # touches en jaune pâle, descriptions en blanc

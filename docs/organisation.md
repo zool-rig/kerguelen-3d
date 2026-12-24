@@ -47,6 +47,7 @@ kerguelen-3d/
 │   ├── scripts/utils.gd                   # fold : minuscules sans accents
 │   ├── scripts/clouds.gd                  # réglages de la couche de nuages
 │   ├── shaders/                           # marker_beam, marker_pin, sea, clouds, cloud_shadows
+│   ├── assets/tiles/                      # quadtree de tuiles du terrain (make_tiles.py) ; non versionné
 │   ├── assets/terrain/                    # .glb (export_gltf.py), distance en mer (sea_to_godot.py), altitudes (dem_to_collision_grid.py) ; non versionné
 │   └── assets/icons/                      # icônes des familles, make_icons.py (non versionné)
 ├── references/                            # images satellite pour comparer à l'œil (non versionné)
@@ -84,6 +85,7 @@ kerguelen-3d/
 | `export_gltf.py` (bpy) | USD → glTF pour Godot | [09](09-godot.md) |
 | `make_icons.py` (PySide6) | icônes des familles de toponymes pour Godot | [09](09-godot.md) |
 | `sea_to_godot.py` | distance en mer → texture de la mer pour Godot | [09](09-godot.md) |
+| `make_tiles.py` | MNT 30 m + albedo 7,5 m → quadtree de tuiles pour Godot | [09](09-godot.md) |
 | `dem_to_collision_grid.py` | MNT 120 m → grille d'altitudes brute pour Godot | [09](09-godot.md) |
 
 ## Figures de la documentation
