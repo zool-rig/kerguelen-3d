@@ -14,6 +14,7 @@
 [ext_resource type="Shader" uid="uid://b3e4cs17u015l" path="res://shaders/marker_beam.gdshader" id="9_beam"]
 [ext_resource type="Shader" uid="uid://gpalg7c87rms" path="res://shaders/marker_pin.gdshader" id="10_pin"]
 [ext_resource type="Texture2D" uid="uid://s046o4xsfmvx" path="res://assets/terrain/kerguelen_sea_dist.png" id="14_seadist"]
+[ext_resource type="Texture2D" uid="uid://d37kpko7lkhcd" path="res://assets/tiles/coast_mask.png" id="21_coast_mask"]
 [ext_resource type="Shader" uid="uid://bkfshesaucbkw" path="res://shaders/clouds.gdshader" id="15_clouds"]
 [ext_resource type="Script" uid="uid://oomeqnri3d2v" path="res://scripts/mini_map.gd" id="16_074og"]
 [ext_resource type="Shader" uid="uid://c3djaiaqwnlc8" path="res://shaders/cloud_shadows.gdshader" id="16_cloud_shadows"]
@@ -75,6 +76,7 @@ shader_parameter/shore_width = 2500.0
 shader_parameter/roughness = 0.08
 shader_parameter/specular = 0.25
 shader_parameter/debug_distance = false
+shader_parameter/coast_mask = ExtResource("21_coast_mask")
 shader_parameter/wave_normal = SubResource("wave_normal_tex")
 shader_parameter/wave_size_a = 220.0
 shader_parameter/wave_size_b = 61.0

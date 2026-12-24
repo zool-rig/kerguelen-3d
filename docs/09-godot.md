@@ -186,6 +186,22 @@ sommets intermédiaires que la tuile n'a pas. Chaque tuile a une **jupe** : son 
 dupliqué un pas plus bas (20 m au moins), relié par une bande de triangles verticaux, qui
 bouche la fente.
 
+**Trait de côte** : les tuiles ne découpent pas leurs cellules littorales ; la mer y vaut
+−20 m et chaque triangle côtier coupe le plan d'eau près de son sommet de terre, si bien
+que le rivage suivrait les bords des pixels de 30 m, en escalier. Il est donc tracé par
+les shaders, d'après `coast_mask.png` (`make_tiles.py`) : la terre du MNT 30 m floutée
+par une gaussienne d'un pixel, bornée à ≥ 0,55 au centre des pixels de terre et ≤ 0,45 au
+centre des pixels de mer, pour que le seuil 0,5 passe toujours entre les deux (ni îlot
+d'un pixel ni chenal étroit perdus). `terrain_tile.gdshader` élimine les pixels du
+terrain que le masque met en mer, sous `coast_cut_height` (8 m sur les feuilles,
+davantage sur les tuiles grossières, dont les triangles débordent plus) : le seuil évite
+de trouer les falaises, et les tuiles sont rendues des deux côtés pour qu'une fente au
+pied d'une paroi montre son envers plutôt que le ciel. `sea.gdshader` élimine la mer là
+où le masque met de la terre, à moins de 60 m de la côte des pixels (plus loin, les
+mipmaps du masque lues au bord de l'emprise éliminaient la mer en deux traits), et
+estime près du rivage la distance par le masque, `(0,5 − masque) × 75 m`, pour que le
+ressac colle au rivage lissé.
+
 F4 colore les tuiles selon leur niveau (rouge pour 0 … violet pour 5).
 
 ## L'altitude du sol

@@ -17,6 +17,10 @@ uniform float roughness : hint_range(0.0, 1.0) = 0.08;
 // Godot applique Fresnel (Schlick) : la mer reflète de plus en plus le ciel en vue rasante.
 uniform float specular : hint_range(0.0, 1.0) = 0.25;
 uniform bool debug_distance = false;  // affiche d / D_MAX en niveaux de gris
+// Masque terre / mer lissé (make_tiles.py) : la mer est éliminée là où il met de la terre,
+// le terrain (terrain_tile.gdshader) là où il met de la mer, près du niveau de l'eau. Le
+// rivage suit ainsi une courbe lisse, pas l'escalier des cellules de 30 m des tuiles.
+uniform sampler2D coast_mask : filter_linear_mipmap, repeat_disable;
 
 // --- Vagues : une normal map de bruit (répétable), lue deux fois ---
 // Deux couches de tailles, directions et vitesses différentes : leur somme ne se répète
@@ -95,7 +99,24 @@ vec3 wave_layer(vec2 xz, float size, vec2 dir, float speed) {
 }
 
 void fragment() {
+	vec2 extent_uv = (world_pos.xz - EXTENT_MIN) / EXTENT_SIZE;
+	bool inside = all(greaterThanEqual(extent_uv, vec2(0.0)))
+		&& all(lessThanEqual(extent_uv, vec2(1.0)));
+	float mask = texture(coast_mask, extent_uv).r;
 	float d = shore_distance(world_pos.xz);
+	// Seulement près de la côte des pixels (sea_dist < 60 m) : ailleurs, le masque n'a rien
+	// à dire, et ses mipmaps lus au bord de l'emprise éliminaient la mer en deux traits fins.
+	bool near_coast = inside && d < 60.0;
+	if (near_coast && mask > 0.5) {
+		discard;
+	}
+	// sea_dist mesure la distance à la côte en escalier des pixels ; le rivage affiché est
+	// celui du masque lissé (0,5). Près de lui, on estime la distance par le masque : un
+	// bord flouté par une gaussienne d'un pixel descend d'environ 0,4 par pixel de 30 m,
+	// soit (0,5 - masque) × 75 m. Le ressac colle ainsi au rivage affiché.
+	if (near_coast && mask > 0.02) {
+		d = min(d, (0.5 - mask) * 75.0);
+	}
 	float cam_dist = length(world_pos - CAMERA_POSITION_WORLD);
 
 	// Couleur de l'eau

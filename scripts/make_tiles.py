@@ -7,6 +7,7 @@
       godot/assets/tiles/L<niveau>/<tx>_<ty>.height   altitudes, float32
       godot/assets/tiles/L<niveau>/<tx>_<ty>.jpg      albedo, 1024 × 1024 (+ son .import)
       godot/assets/tiles/L<niveau>/<tx>_<ty>_n.png    normales, 512 × 512 (+ son .import)
+      godot/assets/tiles/coast_mask.png               masque terre / mer lissé, 6000 × 6500
 
 Découpage
 ---------
@@ -57,6 +58,17 @@ le MNT avec la mer à 0, pas à SEA_DEPTH : la pente qui plonge sous l'eau à la
 plus du pas des sommets : une tuile de 960 m de pas a des normales à 480 m, moyennes de
 celles à 30 m.
 
+Trait de côte : les tuiles ne découpent pas leurs cellules littorales. La mer y vaut
+SEA_DEPTH, et chaque triangle côtier coupe le plan d'eau près de son sommet de terre :
+le rivage suivrait les bords des pixels de 30 m (en escalier). Le rivage est donc dessiné
+par les shaders (terrain_tile.gdshader, sea.gdshader), d'après coast_mask.png : la terre
+du MNT 30 m (altitude ≥ SEA_LEVEL), floutée par une gaussienne de COAST_BLUR pixels, puis
+bornée (≥ 0,55 au centre d'un pixel de terre, ≤ 0,45 au centre d'un pixel de mer). Le
+seuil 0,5 donne une côte arrondie qui passe toujours entre les centres des pixels de
+terre et de mer, comme un marching squares : ni îlot d'un pixel ni chenal étroit perdus.
+Même emprise que le MNT (texel au centre du pixel) : u = (X + 90 000) / 180 000,
+v = (Z + 110 000) / 195 000.
+
 Usage : python scripts/make_tiles.py [--levels 6] [--quality 90]
 """
 
@@ -88,6 +100,7 @@ ORIGIN_Z = -EXTENT_N + DEM_RES / 2
 SEA_LEVEL = 1.0
 SEA_DEPTH = -20.0
 SEA_ALBEDO = (40, 60, 70)
+COAST_BLUR = 1.0                      # px : écart type du flou du masque de côte
 
 UDIM_FACTOR = 4                       # texels de l'albedo par pixel du MNT
 UDIM_W, UDIM_H = 6000, 6500           # taille d'une tuile UDIM
@@ -106,6 +119,8 @@ compress/mode=2
 compress/high_quality=false
 mipmaps/generate=true
 """
+# Masque de côte : sans perte (un seuil à 0,5 y est lu au texel près), mipmaps.
+MASK_IMPORT_TEMPLATE = IMPORT_TEMPLATE.replace("compress/mode=2", "compress/mode=0")
 # Normales : RGTC (R et G seulement), texture linéaire.
 NORMAL_IMPORT_TEMPLATE = IMPORT_TEMPLATE.replace(
     "mipmaps/generate=true", "compress/normal_map=1\nmipmaps/generate=true"
@@ -150,6 +165,19 @@ def albedo_region(p0, q0, size):
             p = p_end
         q = q_end
     return out
+
+
+def coast_mask(path):
+    """Masque terre / mer lissé (voir l'en-tête) → PNG 8 bits à l'emprise du MNT."""
+    from PIL import ImageFilter
+    h, *_ = read_dem(DEM, SEA_LEVEL)
+    land = h >= SEA_LEVEL
+    blurred = Image.fromarray((land * 255).astype(np.uint8)).filter(
+        ImageFilter.GaussianBlur(COAST_BLUR))
+    m = np.asarray(blurred).astype(np.int16)
+    m = np.where(land, np.maximum(m, 141), np.minimum(m, 114))   # 0,55 et 0,45 × 255
+    Image.fromarray(m.astype(np.uint8)).save(path)
+    path.with_name(path.name + ".import").write_text(MASK_IMPORT_TEMPLATE)
 
 
 def save_jpg(img, path, quality):
@@ -268,12 +296,16 @@ def main():
         normals = parents
         print(f"normales niveau {level} : {len(parents)} tuiles")
 
+    coast_mask(OUT / "coast_mask.png")
+    print("masque de côte : coast_mask.png")
+
     index = {
         "version": 1,
         "levels": levels,
         "tile_cells": TILE_CELLS,
         "texture_px": TEX_PX,
         "normal_px": NORMAL_PX,
+        "coast_mask": "coast_mask.png",
         "leaf_spacing": DEM_RES,
         "origin": [ORIGIN_X, ORIGIN_Z],
         "sea_depth": SEA_DEPTH,
