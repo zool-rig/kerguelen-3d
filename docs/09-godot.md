@@ -61,11 +61,11 @@ bloquée au bord sud). À cette distance, aucun nom n'est encore affiché.*
 
 ## La mer
 
-![La mer près de l'île Longue : vagues, reflet du soleil, écume le long de la côte et autour des écueils](img/godot/godot_mer.jpg)
+![La mer près de l'île Longue : vagues, reflet du soleil, écume le long de la côte](img/godot/godot_mer.jpg)
 
 *La mer à 300 m de la côte de l'île Longue, vue de 350 m : vagues, reflet du soleil,
-écume le long du rivage et autour d'écueils (terre du MNT 30 m trop petite pour le
-maillage 120 m).*
+écume le long du rivage. (Image à régénérer avec `doc_godot.gd` : elle montre encore
+les anciens écueils et l'écume en motif régulier.)*
 
 La mer est un seul plan, colorié par un shader (`godot/shaders/sea.gdshader`) d'après la
 **distance à la côte**, lue dans une texture :
@@ -75,8 +75,9 @@ La mer est un seul plan, colorié par un shader (`godot/shaders/sea.gdshader`) d
 | Couleur | dégradé de `shore_color` (bord) à `deep_color` (large) sur `shore_width` (2,5 km) ; sans bathymétrie, la distance à la côte tient lieu de profondeur |
 | Vagues | une normal map de bruit (`NoiseTexture2D`) lue deux fois, à deux tailles (220 m et 61 m), deux directions et deux vitesses, vers l'est (vent d'ouest) ; estompée entre 1,5 et 25 km de la caméra |
 | Reflets | réflectance de l'eau (`SPECULAR` = 0,25, soit 2 %) : le rendu de Godot applique Fresnel, la mer reflète le ciel en vue rasante |
-| Écume | seuil sur un bruit cellulaire, d'autant plus bas qu'on est près du bord (décroissance exponentielle sur `foam_width`, 45 m), et qui respire au passage de fronts de vague marchant vers la côte |
-| Écueils | là où la texture dit « terre » mais où le maillage 120 m n'en montre pas (îlots, rochers) : couleur de roche, entourée d'écume |
+| Écume | seuil sur un bruit cellulaire, d'autant plus bas qu'on est près du bord (décroissance exponentielle sur `foam_width`), et qui respire au passage de fronts de vague marchant vers la côte |
+| Écume sans motif | une seule texture de bruit de 256 px, lue trois fois : deux couches de détail d'échelles 1 et 0,43 (`foam_size`), tournées et dérivant différemment, et une couche « macro » (`foam_macro_size`, 900 m) qui déforme leurs coordonnées (*domain warping*), fait varier la densité le long de la côte (`foam_patchiness`) et décale l'arrivée des vagues d'un endroit à l'autre. La moyenne des deux couches est recontrastée (× 1,37), sinon le seuil n'est presque plus dépassé |
+| Ressac | un trait d'écume presque continu au contact de la côte (`swash_width`, largeur variable), à la place d'un bord net. Il remplace les anciens « écueils », une bande couleur roche sous 6 m de la côte, prévue pour la terre que le maillage 120 m ne montrait pas, et qui faisait un liseré sombre au bord des tuiles 30 m |
 
 Tous les réglages sont des paramètres du matériau, modifiables dans l'inspecteur du
 nœud `Sea`. `debug_distance` affiche la distance en niveaux de gris, pour vérifier

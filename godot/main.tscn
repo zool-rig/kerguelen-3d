@@ -92,8 +92,6 @@ shader_parameter/foam_coverage = 0.85
 shader_parameter/foam_size = 35.0
 shader_parameter/surge_period = 7.0
 shader_parameter/surge_length = 60.0
-shader_parameter/rock_color = Color(0.2, 0.19, 0.17, 1)
-shader_parameter/rock_edge = 6.0
 
 [sub_resource type="PlaneMesh" id="sea_mesh"]
 material = SubResource("ShaderMaterial_adg3l")
