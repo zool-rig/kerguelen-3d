@@ -74,7 +74,35 @@ installer d'autre :
 |---|---|
 | `kerguelen-usd` (~640 Mo) | `kerguelen.usda` : maillages 30, 60, 120, 600 m et RTIN (variantSet `lod`), textures 30 m, 10 m et 7,5 m en UDIM (variantSet `textures`), normal maps, ~1 200 toponymes |
 | `kerguelen-blender` (~80 Mo) | `kerguelen.blend` : maillage 120 m, textures 30 m empaquetées, toponymes |
-| `kerguelen-godot-linux`, `-windows` (~190 Mo) | le jeu complet (terrain jusqu'à 30 m) : décompresser, lancer `Kerguelen.x86_64` ou `Kerguelen.exe` |
+| `kerguelen-godot-linux`, `-windows` (~190 Mo) | le jeu complet (terrain jusqu'à 30 m), voir ci-dessous |
+
+### Lancer le jeu
+
+1. Télécharger l'archive de son système dans la
+   [release](https://github.com/zool-rig/kerguelen-3d/releases/latest) et la décompresser.
+   `Kerguelen.pck` (les données, ~500 Mo) doit rester **à côté** de l'exécutable.
+2. Lancer le jeu :
+   - **Windows** : double-cliquer sur `Kerguelen.exe`. Le jeu n'est pas signé :
+     si Windows affiche « Windows a protégé votre ordinateur », cliquer sur
+     *Informations complémentaires* puis *Exécuter quand même*.
+   - **Linux** : `./Kerguelen.x86_64` dans le dossier. Si le fichier n'est pas
+     exécutable (certains outils de décompression perdent ce droit) :
+     `chmod +x Kerguelen.x86_64`.
+3. Cliquer dans la fenêtre pour prendre la souris ; **F1** affiche l'aide.
+
+| Touches | Action |
+|---|---|
+| Z Q S D (W A S D en QWERTY) | avancer, se décaler, reculer |
+| Espace / Maj | monter / descendre |
+| souris, molette | regarder, vitesse |
+| Échap | libérer la souris |
+| Tab | chercher un lieu et y voler |
+| F1 / F2 / F3 | aide / noms / interface |
+
+Il faut une carte graphique compatible **Vulkan** (sinon le jeu bascule sur OpenGL).
+Pas de version macOS : elle demanderait une signature Apple.
+Sans rien installer, la [version web](https://zool-rig.github.io/kerguelen-3d/) est
+plus légère (terrain jusqu'à 60 m).
 
 ## Installation
 
