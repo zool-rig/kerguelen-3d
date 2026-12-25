@@ -2119,6 +2119,25 @@ def fig_godot_rtin():
     return fig
 
 
+@figure("godot", "godot_lacs")
+def fig_godot_lacs():
+    """Godot : le lac Bontemps, mat puis avec la rugosité de l'eau."""
+    panels = []
+    for name in ("godot_lacs_a", "godot_lacs_b"):
+        path = RAW_RENDERS / f"{name}.png"
+        if not path.exists():
+            sys.exit(f"{path} manque : godot --path godot -s \"$PWD/scripts/doc_godot.gd\"")
+        im = _crop_frac(Image.open(path).convert("RGB"), (0.2, 0.37, 0.8, 0.8))
+        panels.append(im.resize((900, round(900 * im.height / im.width)), Image.LANCZOS))
+    fig, axes = plt.subplots(1, 2, figsize=(12, 3.9), layout="constrained")
+    for ax, im, title in zip(axes, panels, ["Rugosité du sol (0,9) : lacs mats",
+                                            "Rugosité de l'eau (0,05) : le ciel s'y reflète"]):
+        ax.imshow(np.asarray(im))
+        ax.set_title(title, loc="left")
+        ax.axis("off")
+    return fig
+
+
 # Couleurs de LEVEL_COLORS (terrain_tiles.gd)
 TILE_COLORS = [(0.9, 0.3, 0.3), (0.9, 0.6, 0.2), (0.9, 0.9, 0.3),
                (0.3, 0.8, 0.3), (0.3, 0.6, 0.9), (0.7, 0.4, 0.9)]

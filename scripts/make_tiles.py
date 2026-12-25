@@ -3,11 +3,13 @@
 
     data/processed/kerguelen_local_30.tif   (MNT 30 m, build_lods.sh)
     output/udim/kerguelen_albedo_x4.*.png   (albedo 7,5 m, hires_textures.py)
+    output/kerguelen_water_30.png           (lacs 30 m, splat.py)
     → godot/assets/tiles/tiles.json
       godot/assets/tiles/L<niveau>/<tx>_<ty>.rtin     maillage RTIN (sommets, triangles, tour)
       godot/assets/tiles/L<niveau>/<tx>_<ty>.jpg      albedo, 1024 × 1024 (+ son .import)
       godot/assets/tiles/L<niveau>/<tx>_<ty>_n.png    normales, 512 × 512 (+ son .import)
       godot/assets/tiles/coast_mask.png               masque terre / mer lissé, 6000 × 6500
+      godot/assets/tiles/lake_mask.png                masque des lacs, 6000 × 6500
 
 Découpage
 ---------
@@ -89,6 +91,11 @@ terre et de mer, comme un marching squares : ni îlot d'un pixel ni chenal étro
 Même emprise que le MNT (texel au centre du pixel) : u = (X + 90 000) / 180 000,
 v = (Z + 110 000) / 195 000.
 
+Lacs : lake_mask.png est le masque d'eau douce de splat.py (lacs du MNT ∪ OSM, 30 m,
+valeurs intermédiaires sur les bords), recopié tel quel, même emprise que coast_mask.png.
+terrain_tile.gdshader y lit la rugosité (0,9 → 0,05 comme le matériau USD) et aplatit la
+normale.
+
 Usage : python scripts/make_tiles.py [--levels 6] [--quality 90]
 """
 
@@ -109,6 +116,7 @@ Image.MAX_IMAGE_PIXELS = None
 ROOT = Path(__file__).resolve().parent.parent
 DEM = ROOT / "data/processed/kerguelen_local_30.tif"
 UDIM = ROOT / "output/udim/kerguelen_albedo_x4.{}.png"
+WATER = ROOT / "output/kerguelen_water_30.png"
 OUT = ROOT / "godot/assets/tiles"
 
 TILE_CELLS = 256
@@ -364,6 +372,9 @@ def main():
 
     coast_mask(OUT / "coast_mask.png")
     print("masque de côte : coast_mask.png")
+    shutil.copyfile(WATER, OUT / "lake_mask.png")
+    (OUT / "lake_mask.png.import").write_text(MASK_IMPORT_TEMPLATE)
+    print("masque des lacs : lake_mask.png")
 
     index = {
         "version": 3,
@@ -372,6 +383,7 @@ def main():
         "texture_px": TEX_PX,
         "normal_px": NORMAL_PX,
         "coast_mask": "coast_mask.png",
+        "lake_mask": "lake_mask.png",
         "leaf_spacing": DEM_RES,
         "origin": [ORIGIN_X, ORIGIN_Z],
         "sea_depth": SEA_DEPTH,

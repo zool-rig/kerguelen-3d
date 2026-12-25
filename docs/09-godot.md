@@ -291,6 +291,33 @@ La distance vient d'une texture précalculée plutôt que du depth buffer (profo
 sous la surface) pour rester compatible avec le rendu *Compatibility*, le seul disponible
 pour un export web.
 
+## Les lacs
+
+![Le lac Bontemps, mat puis avec la rugosité de l'eau](img/godot/godot_lacs.jpg)
+
+*Le lac Bontemps vu de 900 m. À gauche, avec la rugosité du sol : une tache sombre. À
+droite, avec celle de l'eau : il reflète le ciel comme la mer au fond. Le petit lac du
+premier plan, vu presque à la verticale, reste sombre : l'eau ne reflète presque rien
+sous un angle raide (Fresnel).*
+
+Les lacs font partie du terrain (le MNT Copernicus les aplanit à leur altitude) : c'est
+le shader des tuiles qui les traite en eau. `make_tiles.py` recopie le masque d'eau douce
+de la splat map ([05-textures.md](05-textures.md) : lacs du MNT ∪ OSM, 30 m, valeurs
+intermédiaires au bord) dans `assets/tiles/lake_mask.png`, à la même emprise que
+`coast_mask.png`. `terrain_tile.gdshader` y lit, en coordonnées monde :
+
+- la **rugosité** : 0,9 au sol, 0,05 sur l'eau, comme le matériau USD
+  ([07-usd.md](07-usd.md)) ;
+- la **normale** : verticale sur l'eau (la texture de normales garde sinon le petit
+  relief du MNT autour des berges).
+
+Le masque est resserré par `smoothstep(0,35, 0,65)` : de près, la rive suit sa ligne 0,5
+au lieu d'un dégradé de 30 m. Un seul masque de 6 000 × 6 500 px (39 Mo sans perte en
+mémoire vidéo) sert toutes les tuiles, comme celui de la côte.
+
+Limite : une lagune au niveau de la mer (le lac Marville, sous 1 m dans le MNT) est
+traitée en mer par le masque de côte, avec écume et ressac.
+
 ## Les nuages
 
 ![La couche de nuages à 1 500 m et ses ombres sur le terrain, vue oblique à 6 km](img/godot/godot_nuages.jpg)
@@ -552,7 +579,7 @@ tuiles de la vue soient chargées.
 ```bash
 godot --path godot -s "$PWD/scripts/doc_godot.gd"     # → output/doc_renders/godot_*.png
 python scripts/doc_figures.py godot_vue godot_depart godot_tuiles godot_menu \
-    godot_marqueur godot_mer godot_nuages godot_quadtree godot_cote godot_rtin
+    godot_marqueur godot_mer godot_nuages godot_quadtree godot_cote godot_rtin godot_lacs
 ```
 
 L'animation du README vient de `scripts/doc_godot_video.gd` : un vol de caméra scripté

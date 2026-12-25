@@ -16,6 +16,7 @@
 #     godot_menu       menu des lieux (Tab) avec une recherche
 #     godot_marqueur   marqueur posé sur le mont Ross
 #     godot_mer        la mer près de l'île Longue : vagues, reflet, écume, ressac
+#     godot_lacs_a/b   le lac Bontemps : lacs mats (rugosité du sol), puis rugosité de l'eau
 #     godot_nuages     la couche de nuages (cachée dans main.tscn) et ses ombres
 # Après chaque téléport de la caméra, la mesure de vitesse du HUD (moyenne glissante)
 # est remise à zéro (reset_hud) : sinon elle affiche encore des dizaines de km/h après
@@ -98,6 +99,14 @@ func wire_shot(name: String) -> void:
 		tile.material.set_shader_parameter("albedo_tex", saved[tile])
 
 
+# Rugosité de l'eau des lacs sur toutes les tuiles chargées (0,05 dans terrain_tile.gdshader).
+func set_water_roughness(r: float) -> void:
+	await wait_tiles()
+	for tile in main.get_node("TerrainTiles")._tiles.values():
+		if tile.material:
+			tile.material.set_shader_parameter("water_roughness", r)
+
+
 func wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
@@ -133,6 +142,14 @@ func _run() -> void:
 	await wait(1.0)
 	await shot("godot_rtin_a")
 	await wire_shot("godot_rtin_b")
+
+	var bontemps := Vector3(-3777.8, 0.0, -6058.1)
+	place_camera(bontemps + Vector3(-3000, 900, 2800), bontemps + Vector3(800, 100, -800))
+	await wait(1.0)
+	set_water_roughness(0.9)
+	await shot("godot_lacs_a")
+	set_water_roughness(0.05)
+	await shot("godot_lacs_b")
 
 	minimap.visible = true
 	main.get_node("Locations").visible = true

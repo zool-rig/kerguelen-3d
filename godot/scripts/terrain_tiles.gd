@@ -64,6 +64,7 @@ class Tile:
 
 var _cells: int
 var _coast_mask: Texture2D     # masque terre / mer lissé, commun à toutes les tuiles
+var _lake_mask: Texture2D      # masque des lacs, commun à toutes les tuiles
 var _tiles := {}               # Vector3i(niveau, tx, ty) → Tile
 var _root: Tile
 var _queue: Array[Tile] = []   # demandées, pas encore lancées
@@ -80,6 +81,7 @@ func _ready() -> void:
 	assert(index != null and index["version"] == 3, "tiles.json absent ou d'une autre version")
 	_cells = index["tile_cells"]
 	_coast_mask = load(TILES_DIR + index["coast_mask"])
+	_lake_mask = load(TILES_DIR + index["lake_mask"])
 	_build_tree(index)
 	if replaces:
 		for mi in replaces.find_children("*", "MeshInstance3D", true, false):
@@ -298,6 +300,7 @@ func _finish(tile: Tile, albedo: Texture2D, normals: Texture2D) -> void:
 	tile.material.set_shader_parameter("albedo_tex", albedo)
 	tile.material.set_shader_parameter("normal_tex", normals)
 	tile.material.set_shader_parameter("coast_mask", _coast_mask)
+	tile.material.set_shader_parameter("lake_mask", _lake_mask)
 	# rivage tracé par le shader sous cette hauteur : de loin, les grands triangles
 	# côtiers débordent davantage du rivage, et plus haut
 	tile.material.set_shader_parameter("coast_cut_height", maxf(8.0, tile.spacing * 0.5))
