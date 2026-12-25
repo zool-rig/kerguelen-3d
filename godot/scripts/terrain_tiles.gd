@@ -31,9 +31,6 @@ const LEVEL_COLORS: Array[Color] = [
 @export var camera: Camera3D
 ## Erreur tolérée à l'écran, en pixels, pour le pas des sommets (le texel fait 1/4 du pas).
 @export var pixel_error := 4.0
-## Terrain glTF remplacé : ses maillages sont supprimés au démarrage (on garde ses nœuds
-## de toponymes et le script terrain.gd).
-@export var replaces: Node3D
 ## Normales des rides des lacs (main.tscn : la texture de vagues de la mer).
 @export var wave_normal: Texture2D
 ## Teinte chaque tuile selon son niveau (touche F4).
@@ -85,9 +82,6 @@ func _ready() -> void:
 	_coast_mask = load(TILES_DIR + index["coast_mask"])
 	_lake_mask = load(TILES_DIR + index["lake_mask"])
 	_build_tree(index)
-	if replaces:
-		for mi in replaces.find_children("*", "MeshInstance3D", true, false):
-			mi.queue_free()
 
 
 func _unhandled_input(event: InputEvent) -> void:

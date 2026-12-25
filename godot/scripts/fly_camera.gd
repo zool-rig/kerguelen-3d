@@ -44,7 +44,9 @@ var _bump := 0.0
 
 
 func _ready() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# navigateur : capture refusée sans geste de l'utilisateur (clic gauche, plus bas)
+	if not OS.has_feature("web"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	speed_multiplier = 20.0
 
 

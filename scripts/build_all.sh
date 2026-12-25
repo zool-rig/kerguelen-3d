@@ -9,7 +9,7 @@
 #   usd      environnement Python, téléchargements, MNT, maillages, textures, noms → output/kerguelen.usda
 #   udim     + textures UDIM 10 m et 7,5 m (~10 min)
 #   blender  + scenes/kerguelen.blend
-#   godot    + tuiles du terrain (il faut les UDIM 7,5 m : cible udim), toponymes glTF, grille d'altitudes,
+#   godot    + tuiles du terrain (il faut les UDIM 7,5 m : cible udim), toponymes JSON, grille d'altitudes,
 #            distance en mer, minimap et icônes pour godot/ (à relancer après un pull)
 #   all      tout
 #
@@ -145,11 +145,9 @@ if want godot; then
   step "tuiles du terrain (Godot)" "godot/assets/tiles/tiles.json" \
     "$DEM30 output/udim/kerguelen_albedo_x4.1034.png output/kerguelen_water_30.png scripts/make_tiles.py scripts/dem_to_normalmap.py scripts/rtin.py" \
     "$PY" scripts/make_tiles.py
-  # le maillage du .glb est remplacé par les tuiles : seul le LOD 600 (léger) est exporté,
-  # pour ses toponymes
-  step "toponymes glTF" "godot/assets/terrain/kerguelen_lod600.glb" \
-    "$ROOT_USD output/terrain_lod600.usdc $ALBEDO $WATER scripts/build_scene.py scripts/export_gltf.py" \
-    blender -b -q --python scripts/export_gltf.py -- --lod 600
+  step "toponymes (Godot)" "godot/assets/terrain/kerguelen_names.json" \
+    "$NAMES_USD scripts/names_to_json.py" \
+    "$PY" scripts/names_to_json.py
   step "grille d'altitudes (Godot)" "godot/assets/terrain/kerguelen_height_30.bin" \
     "$DEM30 scripts/dem_to_collision_grid.py scripts/dem_to_normalmap.py" \
     "$PY" scripts/dem_to_collision_grid.py

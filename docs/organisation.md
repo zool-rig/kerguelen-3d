@@ -26,7 +26,9 @@ kerguelen-3d/
 │   ├── kerguelen_normal_30_<variant>.png  # normal map 16 bits par maillage (sauf LOD 30) → 04
 │   ├── kerguelen_{splat,water,albedo}_30.png  # splat map, masque d'eau, albedo     → 05
 │   ├── udim/                              # mêmes textures en tuiles UDIM, 10 m et 7,5 m → 05
-│   └── doc_renders/                       # rendus et captures bruts pour la doc (voir plus bas)
+│   ├── doc_renders/                       # rendus et captures bruts pour la doc (voir plus bas)
+│   ├── web_project/                       # copie allégée de godot/ pour l'export web (build_web.sh) → 09
+│   └── web/                               # version web exportée (GitHub Pages)      → 09
 ├── docs/                                  # documentation (index : docs/README.md)
 │   ├── 01-mnt.md … 09-godot.md            # pages, dans l'ordre de lecture
 │   ├── glossaire.md, installation.md, organisation.md, sources.md
@@ -34,6 +36,7 @@ kerguelen-3d/
 ├── godot/                                 # projet Godot 4.7                         → 09
 │   ├── project.godot                      # réglages, InputMap (touches)
 │   ├── main.tscn                          # ciel, soleil, mer, nuages, terrain, caméra, interface
+│   ├── export_presets.cfg                 # preset d'export Web (build_web.sh)
 │   ├── scripts/fly_camera.gd              # caméra libre, vol vers un lieu (FlyCamera)
 │   ├── scripts/camera_utils.gd            # fonctions communes aux caméras (CameraUtils)
 │   ├── scripts/terrain_tiles.gd           # terrain par tuiles : sélection, chargement (TerrainTiles)
@@ -50,7 +53,7 @@ kerguelen-3d/
 │   ├── scripts/clouds.gd                  # réglages de la couche de nuages
 │   ├── shaders/                           # terrain_tile, sea, clouds, cloud_shadows, marker_beam, marker_pin
 │   ├── assets/tiles/                      # quadtree de tuiles du terrain (make_tiles.py) ; non versionné
-│   ├── assets/terrain/                    # .glb (export_gltf.py), distance en mer (sea_to_godot.py), altitudes (dem_to_collision_grid.py), minimap (minimap_texture.py) ; non versionné
+│   ├── assets/terrain/                    # toponymes (names_to_json.py), distance en mer (sea_to_godot.py), altitudes (dem_to_collision_grid.py), minimap (minimap_texture.py) ; non versionné
 │   └── assets/icons/                      # icônes des familles, make_icons.py (non versionné)
 ├── references/                            # images satellite pour comparer à l'œil (non versionné)
 ├── scenes/kerguelen.blend                 # scène Blender, build_scene.py (non versionné)
@@ -84,12 +87,14 @@ kerguelen-3d/
 | `names_to_usd.py` | toponymes → prims USD posés sur le relief | [06](06-osm.md) |
 | `assemble_usd.py` | racine USD : variantSets, payloads, matériau, noms | [07](07-usd.md) |
 | `build_scene.py` (bpy) | reconstruit la scène Blender | [08](08-blender.md) |
-| `export_gltf.py` (bpy) | USD → glTF pour Godot | [09](09-godot.md) |
+| `export_gltf.py` (bpy) | USD → glTF (le jeu ne s'en sert plus) | [09](09-godot.md) |
+| `names_to_json.py` | toponymes de l'USD → JSON pour Godot | [09](09-godot.md) |
 | `make_icons.py` (PySide6) | icônes des familles de toponymes pour Godot | [09](09-godot.md) |
 | `sea_to_godot.py` | distance en mer → texture de la mer pour Godot | [09](09-godot.md) |
 | `make_tiles.py` | MNT 30 m + albedo 7,5 m → quadtree de tuiles et masque de côte pour Godot | [09](09-godot.md) |
 | `minimap_texture.py` | MNT, glaciers, lacs, distance en mer → carte de la minimap | [09](09-godot.md) |
 | `dem_to_collision_grid.py` | MNT 30 m → grille d'altitudes pour Godot (int16, décimètres) | [09](09-godot.md) |
+| `build_web.sh` | export web du projet Godot (copie allégée, sans threads) | [09](09-godot.md) |
 
 ## Figures de la documentation
 

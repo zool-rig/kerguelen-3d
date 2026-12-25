@@ -1,6 +1,5 @@
 [gd_scene format=3 uid="uid://ja3lto4qlnja"]
 
-[ext_resource type="PackedScene" uid="uid://bhyn2wmnujd70" path="res://assets/terrain/kerguelen_lod600.glb" id="1_terrain"]
 [ext_resource type="Script" uid="uid://dx3825llpcg3u" path="res://scripts/fly_camera.gd" id="2_camera"]
 [ext_resource type="Script" path="res://scripts/terrain_tiles.gd" id="20_terrain_tiles"]
 [ext_resource type="Shader" uid="uid://by16uspx8kyj1" path="res://shaders/sea.gdshader" id="2_efxa6"]
@@ -13,16 +12,16 @@
 [ext_resource type="Script" uid="uid://p2tm6aecuaco" path="res://scripts/marker.gd" id="8_marker"]
 [ext_resource type="Shader" uid="uid://b3e4cs17u015l" path="res://shaders/marker_beam.gdshader" id="9_beam"]
 [ext_resource type="Shader" uid="uid://gpalg7c87rms" path="res://shaders/marker_pin.gdshader" id="10_pin"]
-[ext_resource type="Texture2D" uid="uid://s046o4xsfmvx" path="res://assets/terrain/kerguelen_sea_dist.png" id="14_seadist"]
-[ext_resource type="Texture2D" uid="uid://d37kpko7lkhcd" path="res://assets/tiles/coast_mask.png" id="21_coast_mask"]
+[ext_resource type="Texture2D" path="res://assets/terrain/kerguelen_sea_dist.png" id="14_seadist"]
+[ext_resource type="Texture2D" path="res://assets/tiles/coast_mask.png" id="21_coast_mask"]
 [ext_resource type="Shader" uid="uid://bkfshesaucbkw" path="res://shaders/clouds.gdshader" id="15_clouds"]
 [ext_resource type="Script" uid="uid://oomeqnri3d2v" path="res://scripts/mini_map.gd" id="16_074og"]
 [ext_resource type="Shader" uid="uid://c3djaiaqwnlc8" path="res://shaders/cloud_shadows.gdshader" id="16_cloud_shadows"]
-[ext_resource type="Texture2D" uid="uid://dc6fkl7ppyeqd" path="res://assets/terrain/kerguelen_minimap.png" id="17_074og"]
+[ext_resource type="Texture2D" path="res://assets/terrain/kerguelen_minimap.png" id="17_074og"]
 [ext_resource type="Script" uid="uid://cdorbnlrtc005" path="res://scripts/clouds.gd" id="17_clouds_script"]
-[ext_resource type="Texture2D" uid="uid://bdtsdg2qj2bx7" path="res://assets/icons/map_marker.png" id="18_82xsv"]
-[ext_resource type="Texture2D" uid="uid://c5t63a3b7cp6u" path="res://assets/icons/player.png" id="18_cegan"]
-[ext_resource type="Texture2D" uid="uid://1r6fo5lryw5o" path="res://assets/icons/map_marker_outline.png" id="19_marker_outline"]
+[ext_resource type="Texture2D" path="res://assets/icons/map_marker.png" id="18_82xsv"]
+[ext_resource type="Texture2D" path="res://assets/icons/player.png" id="18_cegan"]
+[ext_resource type="Texture2D" path="res://assets/icons/map_marker_outline.png" id="19_marker_outline"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.32, 0.45, 0.62, 1)
@@ -220,13 +219,12 @@ light_energy = 1.4
 shadow_enabled = true
 directional_shadow_max_distance = 40000.0
 
-[node name="Terrain" parent="." unique_id=1807899603 instance=ExtResource("1_terrain")]
+[node name="Terrain" type="Node3D" parent="." unique_id=1807899603]
 script = ExtResource("2_getpj")
 
-[node name="TerrainTiles" type="Node3D" parent="." unique_id=1532904761 node_paths=PackedStringArray("camera", "replaces")]
+[node name="TerrainTiles" type="Node3D" parent="." unique_id=1532904761 node_paths=PackedStringArray("camera")]
 script = ExtResource("20_terrain_tiles")
 camera = NodePath("../FlyCamera")
-replaces = NodePath("../Terrain")
 wave_normal = SubResource("wave_normal_tex")
 
 [node name="Sea" type="MeshInstance3D" parent="." unique_id=1518355604]

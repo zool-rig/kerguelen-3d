@@ -145,16 +145,12 @@ func _ready() -> void:
 	cam_last_pos = camera.global_position
 	build_table()
 
-	for node in get_tree().root.find_children("*", "Node3D", true, false):
-		if not node.has_meta("extras"):
-			continue
-		var meta: Dictionary = node.get_meta("extras")
-		if "kerguelen:name" not in meta:
-			continue
+	for meta in PlaceLabels.load_toponyms():
 		var kind: String = meta.get("kerguelen:kind", "")
+		var pos: Vector3 = meta["position"]
 		location_names.append(meta["kerguelen:name"])
 		location_families.append(PlaceLabels.FAMILY_OF_KIND.get(kind, "Other"))
-		location_pos.append(Vector2(node.global_position.x, -node.global_position.z))
+		location_pos.append(Vector2(pos.x, -pos.z))
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -3,6 +3,7 @@ class_name PlaceLabels
 extends Node3D
 
 const Utils = preload("res://scripts/utils.gd")
+const TOPONYMS_PATH := "res://assets/terrain/kerguelen_names.json"
 
 const FAMILY_OF_KIND := {
 	# Peaks (220 ; 222 dans OSM, voir KIND_FIX)
@@ -127,6 +128,22 @@ func peak_distance(elevation: float) -> float:
 	return lerpf(D_MIN, D_MAX, pow(clamped, 1.5))
 
 
+## Toponymes de assets/terrain/kerguelen_names.json (scripts/names_to_json.py), sous la
+## forme des anciens extras glTF : clés kerguelen:name, kerguelen:kind,
+## kerguelen:elevation, plus position (Vector3, coordonnées Godot).
+static func load_toponyms() -> Array[Dictionary]:
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(TOPONYMS_PATH))
+	var toponyms: Array[Dictionary] = []
+	for row in rows:
+		toponyms.append({
+			"kerguelen:name": row[0],
+			"kerguelen:kind": row[1],
+			"kerguelen:elevation": row[2],
+			"position": Vector3(row[3], row[4], row[5]),
+		})
+	return toponyms
+
+
 func _ready() -> void:
 	for family in FAMILY_ORDER:
 		var family_node := Node3D.new()
@@ -134,14 +151,7 @@ func _ready() -> void:
 		add_child(family_node)
 		family_nodes[family] = family_node
 
-	for node in get_tree().root.find_children("*", "Node3D", true, false):
-		if not node.has_meta("extras"):
-			continue
-
-		var meta: Dictionary = node.get_meta("extras")
-		if "kerguelen:name" not in meta:
-			continue
-
+	for meta in load_toponyms():
 		var kind: String = meta.get("kerguelen:kind", "Other")
 		var family: String = FAMILY_OF_KIND.get(kind, "Other")
 		if family not in family_nodes:
@@ -155,7 +165,7 @@ func _ready() -> void:
 		# point d'ancrage commun à l'icône et au texte
 		var anchor := Node3D.new()
 		family_nodes[family].add_child(anchor)
-		anchor.global_position = node.global_position + Vector3.UP * ANCHOR_HEIGHT
+		anchor.global_position = meta["position"] + Vector3.UP * ANCHOR_HEIGHT
 
 		# icône : posée sur le point (bas de l'icône sur l'ancre)
 		var icon := Sprite3D.new()

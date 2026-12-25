@@ -29,7 +29,7 @@ d'où les deux cibles. Ce qu'elle écrit dans `godot/assets/` (non versionné) :
 | Commande | Écrit | Pour |
 |---|---|---|
 | `python scripts/make_tiles.py` | `assets/tiles/` (321 tuiles, ~145 Mo, ~1 min) | le terrain ([Le terrain par tuiles](#le-terrain-par-tuiles)) |
-| `blender -b --python scripts/export_gltf.py -- --lod 600` | `assets/terrain/kerguelen_lod600.glb` | les toponymes ([Les noms : de l'USD au glTF](#les-noms--de-lusd-au-gltf)) |
+| `python scripts/names_to_json.py` | `assets/terrain/kerguelen_names.json` | les toponymes ([Les noms de lieux](#les-noms-de-lieux)) |
 | `python scripts/sea_to_godot.py` | `assets/terrain/kerguelen_sea_dist.png` | la couleur et l'écume de la mer ([La mer](#la-mer)) |
 | `python scripts/dem_to_collision_grid.py` | `assets/terrain/kerguelen_height_30.bin` | l'altitude du sol ([L'altitude du sol](#laltitude-du-sol)) |
 | `python scripts/minimap_texture.py` | `assets/terrain/kerguelen_minimap.png` | la minimap |
@@ -71,7 +71,7 @@ L'aide (F1) lit ses touches dans l'`InputMap` : changer un raccourci dans
 | `WorldEnvironment` | ciel procédural, brouillard léger (perspective aérienne), tonemapping |
 | `Sun` | soleil rasant du nord-ouest, comme dans Blender ; ombres jusqu'à 40 km |
 | `TerrainTiles` | le relief affiché : quadtree de tuiles chargées selon la distance (`terrain_tiles.gd`, voir [Le terrain par tuiles](#le-terrain-par-tuiles)) |
-| `Terrain` | le `.glb` du LOD 600, gardé pour ses toponymes (son maillage est supprimé au lancement), et l'altitude du sol en tout point (`terrain.gd`) |
+| `Terrain` | l'altitude du sol en tout point (`terrain.gd`) |
 | `Sea` | plan de 2 000 km à 0,5 m, sous le trait de côte (1 m), shader `sea.gdshader` (voir [La mer](#la-mer)) |
 | `Clouds` | couche de nuages à 1 500 m et ses ombres (`clouds.gd`), **cachée** : réservée aux futurs modes marche et 4×4 (voir [Les nuages](#les-nuages)) |
 | `FlyCamera` | caméra libre (`fly_camera.gd`), `far` = 1 000 km (l'horizon est à ~700 km vu de 40 km) |
@@ -360,7 +360,8 @@ les nuages sautent alors d'environ 30 km.
 
 ## Les noms de lieux
 
-Chaque lieu du `.glb` reçoit une **icône** (`Sprite3D`) et son **nom** (`Label3D`),
+Les 1 225 toponymes de l'USD sont exportés en JSON par `names_to_json.py`
+(`kerguelen_names.json`, 76 Ko : nom, type, altitude, position). Chaque lieu reçoit une **icône** (`Sprite3D`) et son **nom** (`Label3D`),
 toujours face à la caméra et de taille constante à l'écran. Ce qui empêche l'écran d'être
 illisible, c'est la **distance d'affichage**, propre à chaque famille : de 60 km pour les
 îles à 6 km pour les rivières. Pour les sommets, elle dépend de l'altitude : de 5 km
@@ -425,14 +426,14 @@ en médiane, 2,5 m pour 99 % des points, 5 m au plus (l'erreur du RTIN lui-même
 Avec la grille 120 m, le sol réel dépassait le plancher de la caméra (5 m) sur 15 % de
 l'île : on pouvait entrer dans les crêtes en rase-mottes.
 
-## Les noms : de l'USD au glTF
+## Le terrain en glTF
 
 Godot n'importe pas l'USD. `export_gltf.py` fait lire `kerguelen.usda` par Blender
 (même import que `build_scene.py`, [08-blender.md](08-blender.md)), puis écrit un `.glb`.
-C'est ainsi que le projet affichait le terrain avant les tuiles ; aujourd'hui, le jeu
-n'en garde que les **toponymes** (le LOD 600, le plus léger, suffit : son maillage est
-supprimé au lancement). L'export reste complet, pour qui voudrait le terrain d'un seul
-bloc dans un autre moteur :
+C'est ainsi que le projet affichait le terrain avant les tuiles, puis ses toponymes
+(remplacés par `kerguelen_names.json`, 76 Ko au lieu de 100 Mo de maillage et de
+textures). Le jeu ne s'en sert plus, mais l'export reste complet, pour qui voudrait le
+terrain d'un seul bloc dans un autre moteur :
 
 | Contenu | Dans le `.glb` | Adaptation |
 |---|---|---|
@@ -443,6 +444,38 @@ bloc dans un autre moteur :
 | Repère | X est, Y haut, −Z nord, 1 unité = 1 m, comme l'USD | la rotation Y-up → Z-up de l'import Blender est figée dans les données (`bake_root_rotation`) |
 
 Le `.glb` et le cache `godot/.godot/` ne sont pas versionnés.
+
+## La version web
+
+`scripts/build_web.sh` exporte le jeu pour le navigateur dans `output/web/`
+(`index.html`, moteur `.wasm` de 40 Mo, données `.pck` de 58 Mo), publié sur GitHub Pages.
+Il faut les modèles d'export de Godot 4.7.2 (*Editor → Manage Export Templates*, ou le
+`.tpz` des releases de Godot dans `~/.local/share/godot/export_templates/4.7.2.stable/`).
+
+```bash
+scripts/build_web.sh                          # ~20 s
+python -m http.server -d output/web 8000      # test : http://localhost:8000
+```
+
+Deux contraintes de GitHub Pages : pas de fichier de plus de **100 Mo**, et pas d'en-têtes
+COOP / COEP, sans lesquels le navigateur refuse les threads WebAssembly. Le projet
+importé pèse ~500 Mo, en un seul `.pck`. Le script copie donc `godot/` dans
+`output/web_project/` et l'allège, sans toucher au projet de bureau :
+
+| | Bureau | Web |
+|---|---|---|
+| Tuiles | 6 niveaux, jusqu'à 30 m | 5 niveaux, jusqu'à 60 m (le niveau 30 m pèse à lui seul ~300 Mo importé) |
+| Textures des tuiles | S3TC (compressées pour le GPU, ~1 Mo la tuile) | WebP avec perte (`compress/mode=1`), décodées au chargement : ~10 fois plus léger |
+| Altitude du sol | grille 30 m (78 Mo) | grille 60 m (19,5 Mo), un sommet sur deux comme les tuiles du niveau 4 |
+| Threads | chargement des tuiles en tâche de fond | export sans threads (`variant/thread_support=false`) : les tâches s'exécutent sur le fil principal, d'où de petits à-coups au chargement des tuiles |
+
+Le rendu web est toujours **Compatibility** (WebGL 2) : les shaders du projet y passent
+sans changement. Le navigateur impose aussi quelques adaptations, actives seulement
+sur le web (`OS.has_feature("web")`) : pas de capture de la souris ni de plein écran
+avant un clic ; et, faute de disposition clavier connue, l'aide suppose AZERTY si le
+navigateur est en français (hors Canada) et QWERTY sinon (`key_names.gd`). Les touches
+elles-mêmes marchent sur toutes les dispositions : l'InputMap utilise les positions
+physiques.
 
 ## Repères d'implémentation
 
@@ -501,8 +534,8 @@ Vitesse lissée par une moyenne glissante (`SPEED_SMOOTHING`).
   de l'ellipsoïde à −49,35° (M = 6 372 236,8 m, N = 6 390 461,7 m) :
   `D = φ0 + y/M`, `lat = asin(sin D / cosh(x/N))`, `lon = λ0 + atan2(sinh(x/N), cos D)`.
   Écart inférieur à 15 m avec GDAL sur toute l'emprise.
-- **Lieu le plus proche** : les toponymes sont collectés une fois dans `_ready()` (nœuds
-  portant `kerguelen:name` dans `get_meta("extras")`), en (x, −z) comme la caméra ;
+- **Lieu le plus proche** : les toponymes sont lus une fois dans `_ready()`
+  (`PlaceLabels.load_toponyms()`), en (x, −z) comme la caméra ;
   recherche linéaire à la distance horizontale.
 
 ### Noms (`place_labels.gd`, `legend_bar.gd`)
