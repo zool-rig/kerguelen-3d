@@ -3,10 +3,21 @@
 Le relief réel de l'archipel des Kerguelen, en 3D : du modèle numérique de terrain
 satellite à un fichier USD riche, une scène Blender et un jeu Godot où l'on survole l'île.
 
-![Survol de l'archipel dans le projet Godot : le mont Ross, la mer et son écume près de l'île Longue, puis les îles du golfe du Morbihan avec leurs noms](docs/img/index/kerguelen_vol.webp)
+<div align="center">
 
-*Vol scripté dans le projet Godot (`scripts/doc_godot_video.gd`) : arrivée sur le mont
-Ross, la mer près de l'île Longue, puis les îles du golfe du Morbihan avec leurs noms.*
+<img src="docs/img/index/kerguelen_vol.webp" alt="Survol de l'archipel dans le projet Godot : le mont Ross, la mer et son écume près de l'île Longue, puis les îles du golfe du Morbihan avec leurs noms">
+
+<em>Vol scripté dans le projet Godot (<code>scripts/doc_godot_video.gd</code>) : arrivée sur le mont Ross, la mer près de l'île Longue, puis les îles du golfe du Morbihan avec leurs noms.</em>
+
+<table><tr><td align="center">
+<br>
+🎮 &nbsp;<b><a href="https://zool-rig.github.io/kerguelen-3d/">Survoler l'archipel dans le navigateur</a></b>&nbsp; 🏔️
+<br><br>
+<sub>Version allégée · ~45 Mo à télécharger · ordinateur avec clavier et souris</sub>
+<br><br>
+</td></tr></table>
+
+</div>
 
 À partir du modèle numérique de terrain **Copernicus GLO-30** (un pixel d'environ 30 m)
 et d'**OpenStreetMap**, une chaîne de scripts produit :
@@ -19,8 +30,6 @@ et d'**OpenStreetMap**, une chaîne de scripts produit :
 - **une scène Blender** reconstruite à partir de cet USD ;
 - **un projet Godot** où l'on survole l'île : terrain qui s'affine quand on s'approche
   (jusqu'à 30 m), mer animée, noms des lieux, menu de recherche et vol automatique.
-  **[À essayer dans le navigateur](https://zool-rig.github.io/kerguelen-3d/)**
-  (version allégée, ~45 Mo à télécharger, ordinateur avec clavier et souris).
 
 ![L'archipel des Kerguelen vu du sud : la calotte Cook enneigée à gauche, les fjords et la péninsule Courbet à droite](docs/img/kerguelen.jpg)
 
