@@ -28,7 +28,7 @@ d'où les deux cibles. Ce qu'elle écrit dans `godot/assets/` (non versionné) :
 
 | Commande | Écrit | Pour |
 |---|---|---|
-| `python scripts/make_tiles.py` | `assets/tiles/` (321 tuiles, ~150 Mo, ~1 min) | le terrain ([Le terrain par tuiles](#le-terrain-par-tuiles)) |
+| `python scripts/make_tiles.py` | `assets/tiles/` (321 tuiles, ~210 Mo, ~1 min) | le terrain ([Le terrain par tuiles](#le-terrain-par-tuiles)) |
 | `blender -b --python scripts/export_gltf.py -- --lod 600` | `assets/terrain/kerguelen_lod600.glb` | les toponymes ([Les noms : de l'USD au glTF](#les-noms--de-lusd-au-gltf)) |
 | `python scripts/sea_to_godot.py` | `assets/terrain/kerguelen_sea_dist.png` | la couleur et l'écume de la mer ([La mer](#la-mer)) |
 | `python scripts/dem_to_collision_grid.py` | `assets/terrain/kerguelen_height_120.bin` | l'altitude du sol ([L'altitude du sol](#laltitude-du-sol)) |
@@ -98,8 +98,10 @@ seulement là.
 
 **Le principe.** Le terrain est découpé en un **quadtree** (arbre où chaque tuile a
 quatre enfants deux fois plus petits) : de près, des tuiles petites et fines ; au loin,
-de grandes tuiles grossières. Toutes ont le même budget, 256 × 256 cellules et une
-texture de 1 024 px : une tuile coûte autant à afficher quel que soit son niveau.
+de grandes tuiles grossières. Toutes partent de la même grille, 256 × 256 cellules, et
+d'une texture de 1 024 px : une tuile coûte à peu près autant à afficher quel que soit
+son niveau. La grille est ensuite simplifiée par un RTIN ([Le maillage de chaque
+tuile](#le-maillage-de-chaque-tuile-rtin)).
 
 | Niveau | 0 | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|---|
@@ -128,6 +130,7 @@ Chaque tuile est rangée dans `godot/assets/tiles/L<niveau>/<x>_<y>.*` :
 | Fichier | Contenu |
 |---|---|
 | `.height` | 259 × 259 float32 : les 257 × 257 sommets et un anneau de voisins, pour des normales sans couture aux bords |
+| `.rtin` | le maillage simplifié : sommets gardés (i, j), triangles, sommets du tour (voir plus bas) |
 | `.jpg` | albedo, 1 024 px. Feuilles : recopié des UDIM 7,5 m ; parents : réduction 2 × 2 de leurs quatre enfants, comme une mipmap |
 | `_n.png` | normales, 512 px (voir plus bas) |
 
@@ -136,6 +139,33 @@ Une tuile n'existe que s'il y a de la terre dans son emprise (testé au 30 m, po
 pour que la côte plonge sous le plan d'eau. `tiles.json` liste les tuiles avec leur
 altitude min / max. Les `.import` écrits à côté des images demandent à Godot une
 compression GPU (S3TC / BPTC, RGTC pour les normales) et des mipmaps.
+
+### Le maillage de chaque tuile (RTIN)
+
+Une grille de 257 × 257 sommets en met autant dans la mer plate que dans les falaises.
+`make_tiles.py` passe donc la grille de chaque tuile au RTIN de `rtin.py`
+([03-rtin.md](03-rtin.md)) : 257 = 2⁸ + 1 est justement sa taille native, sans
+remplissage. Le seuil vaut **0,1 × le pas** de la tuile (3 m aux feuilles, 96 m à la
+racine). La sélection garde le pas sous 4 px à l'écran (voir [Choisir les
+tuiles](#choisir-les-tuiles)) : l'erreur du RTIN, au pire ~1,7 × le seuil, y reste sous
+le pixel. Le pas et la règle de sélection ne changent pas, seuls les triangles inutiles
+disparaissent.
+
+| Niveau | 0 | 1 | 2 | 3 | 4 | 5 | total |
+|---|---|---|---|---|---|---|---|
+| Seuil | 96 m | 48 m | 24 m | 12 m | 6 m | 3 m | |
+| Sommets gardés | 10 % | 9 % | 15 % | 17 % | 19 % | 16 % | 3,5 M au lieu de 21 M |
+
+La mer à −20 m est plate : quelques grands triangles. La côte est découpée au pixel près
+par la règle terre / mer de `compute_errors` (seuil de mer à 1 m), sinon un grand
+triangle enjamberait une baie. Le calcul prend environ 5 s pour les 321 tuiles (version
+numba).
+
+Le fichier `.rtin` (little-endian) : trois u32 (sommets, triangles, sommets du tour),
+puis les sommets en (i, j) u16, les triangles et le tour en u16 (u32 si la tuile
+dépassait 65 536 sommets). Les triangles sont retournés à l'écriture : `rtin.py` les
+oriente comme l'USD (sens trigonométrique vu de dessus), Godot veut le sens horaire. Le
+tour liste les sommets du bord dans l'ordre, pour les jupes.
 
 ### Les normales
 
@@ -173,14 +203,16 @@ La texture se charge par `ResourceLoader.load_threaded_request` ; les sommets, n
 et UV se calculent dans une tâche du `WorkerThreadPool`. Seule la création de
 l'`ArrayMesh` et du nœud se fait sur le thread principal. Six chargements au plus en
 même temps, les tuiles grossières puis les plus proches d'abord. Une tuile inutilisée
-depuis 5 s est libérée. Les indices des triangles (grille et jupes) sont les mêmes pour
-toutes les tuiles, calculés une fois.
+depuis 5 s est libérée. Le thread lit le `.rtin` (quels sommets, quels triangles) et le
+`.height` (leur altitude et leur normale).
 
 ### Les fissures
 
 Là où une tuile touche une voisine plus fine, le bord de la voisine a des sommets
-intermédiaires que la tuile n'a pas : une fente peut s'ouvrir entre les deux. Chaque
-tuile a donc une **jupe** : son tour dupliqué un pas plus bas (20 m au moins), relié par
+intermédiaires que la tuile n'a pas : une fente peut s'ouvrir entre les deux. Le RTIN
+en ajoute entre voisines du même niveau : chacune simplifie son bord d'après son propre
+relief, et elles ne gardent pas forcément les mêmes sommets. Chaque tuile a donc une
+**jupe** : les sommets de son tour dupliqués un pas plus bas (20 m au moins), reliés par
 une bande de triangles verticaux, qui bouche la fente.
 
 ### Le trait de côte

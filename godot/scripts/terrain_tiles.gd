@@ -10,9 +10,13 @@ extends Node3D
 ##      caméra, dépasse pixel_error pixels à l'écran (et qu'elle a des enfants) ;
 ##   2. on n'affiche les enfants que quand ils sont tous chargés : sinon le parent reste ;
 ##   3. chargement : albedo et normales par ResourceLoader (thread), maillage construit
-##      dans le WorkerThreadPool à partir du .height, puis assemblé sur le thread principal ;
+##      dans le WorkerThreadPool à partir du .rtin (triangles RTIN) et du .height
+##      (altitudes), puis assemblé sur le thread principal ;
 ##   4. les tuiles inutilisées depuis UNLOAD_DELAY secondes sont libérées.
-## Entre deux niveaux, les bords ne coïncident pas (le parent n'a qu'un sommet sur deux) :
+## Chaque tuile est un RTIN précalculé (make_tiles.py) : grands triangles dans la mer et
+## sur les pentes régulières, petits dans le relief accidenté et sur la côte.
+## Entre deux tuiles, les bords ne coïncident pas (un niveau plus grossier n'a qu'un sommet
+## sur deux, et deux RTIN voisins ne gardent pas les mêmes sommets sur leur bord commun) :
 ## des jupes verticales autour de chaque tuile bouchent les fissures.
 
 const TILES_DIR := "res://assets/tiles/"
@@ -51,7 +55,7 @@ class Tile:
 	var state := State.NONE
 	var last_used := 0.0
 	var task_id := -1
-	var arrays: Array          # rempli par le thread : sommets, normales, UV
+	var arrays: Array          # rempli par le thread : sommets, normales, UV, indices
 	var texture_path: String
 	var normal_path: String
 	var material: ShaderMaterial
@@ -62,7 +66,6 @@ var _cells: int
 var _coast_mask: Texture2D     # masque terre / mer lissé, commun à toutes les tuiles
 var _tiles := {}               # Vector3i(niveau, tx, ty) → Tile
 var _root: Tile
-var _indices: PackedInt32Array # grille + jupes, communs à toutes les tuiles
 var _queue: Array[Tile] = []   # demandées, pas encore lancées
 var _loading: Array[Tile] = []
 var _shown := {}               # Tile → true, affichées à l'image précédente
@@ -74,10 +77,9 @@ func _ready() -> void:
 	var index: Dictionary = JSON.parse_string(
 		FileAccess.get_file_as_string(TILES_DIR + "tiles.json")
 	)
-	assert(index != null and index["version"] == 1, "tiles.json absent ou d'une autre version")
+	assert(index != null and index["version"] == 2, "tiles.json absent ou d'une autre version")
 	_cells = index["tile_cells"]
 	_coast_mask = load(TILES_DIR + index["coast_mask"])
-	_indices = _make_indices(_cells)
 	_build_tree(index)
 	if replaces:
 		for mi in replaces.find_children("*", "MeshInstance3D", true, false):
@@ -223,52 +225,72 @@ func _drop(tile: Tile) -> bool:
 	return false
 
 
-## Thread de travail : lit le .height et calcule sommets, normales et UV (pas d'accès à
-## la scène ici). Sommets en coordonnées locales à la tuile, pour la précision du float32.
+## Thread de travail : lit le .rtin et le .height, calcule sommets, normales, UV et
+## jupes (pas d'accès à la scène ici). Sommets en coordonnées locales à la tuile, pour la
+## précision du float32.
 func _build_arrays(tile: Tile) -> void:
-	var path := TILES_DIR + "L%d/%d_%d.height" % [tile.level, tile.tx, tile.ty]
-	var h := FileAccess.get_file_as_bytes(path).to_float32_array()
-	var n := _cells + 3            # largeur de la grille lue (tuile + anneau)
-	var side := _cells + 1         # sommets par côté
+	var base := TILES_DIR + "L%d/%d_%d" % [tile.level, tile.tx, tile.ty]
+	var h := FileAccess.get_file_as_bytes(base + ".height").to_float32_array()
+	var mesh := FileAccess.get_file_as_bytes(base + ".rtin")
+	var nv := mesh.decode_u32(0)
+	var nt := mesh.decode_u32(4)
+	var np := mesh.decode_u32(8)
+	var w := 2 if nv <= 65536 else 4                  # taille d'un indice (u16 ou u32)
+	var tri_at := 12 + 4 * nv                         # après les sommets (2 × u16 chacun)
+	var per_at := tri_at + 3 * w * nt
+	var n := _cells + 3            # largeur de la grille .height (tuile + anneau)
 	var sp := tile.spacing
 	var inv_2sp := 1.0 / (2.0 * sp)
-	var count := side * side + 4 * _cells
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
-	verts.resize(count)
-	normals.resize(count)
-	uvs.resize(count)
-	var v := 0
-	for j in side:
-		for i in side:
-			var k := (j + 1) * n + (i + 1)
-			verts[v] = Vector3(i * sp, h[k], j * sp)
-			# gradient centré ; j croît vers le sud, donc vers +Z. L'éclairage vient de la
-			# texture de normales (terrain_tile.gdshader) ; celles-ci servent au biais des ombres.
-			normals[v] = Vector3(
-				-(h[k + 1] - h[k - 1]) * inv_2sp, 1.0, -(h[k + n] - h[k - n]) * inv_2sp
-			).normalized()
-			uvs[v] = Vector2(i, j) / _cells
-			v += 1
-	# jupes : une copie abaissée de chaque sommet du tour, mêmes normale et UV
+	verts.resize(nv + np)
+	normals.resize(nv + np)
+	uvs.resize(nv + np)
+	for v in nv:
+		var i := mesh.decode_u16(12 + 4 * v)
+		var j := mesh.decode_u16(14 + 4 * v)
+		var k := (j + 1) * n + (i + 1)
+		verts[v] = Vector3(i * sp, h[k], j * sp)
+		# gradient centré ; j croît vers le sud, donc vers +Z. L'éclairage vient de la
+		# texture de normales (terrain_tile.gdshader) ; celles-ci servent au biais des ombres.
+		normals[v] = Vector3(
+			-(h[k + 1] - h[k - 1]) * inv_2sp, 1.0, -(h[k + n] - h[k - n]) * inv_2sp
+		).normalized()
+		uvs[v] = Vector2(i, j) / _cells
+	var indices := _read_indices(mesh, tri_at, 3 * nt, w)
+	# jupes : une copie abaissée de chaque sommet du tour, mêmes normale et UV, et deux
+	# triangles par arête du tour
 	var depth := _skirt_depth(sp)
-	for g in _perimeter(_cells):
-		verts[v] = verts[g] - Vector3(0, depth, 0)
-		normals[v] = normals[g]
-		uvs[v] = uvs[g]
-		v += 1
+	var per := _read_indices(mesh, per_at, np, w)
+	for k in np:
+		var g := per[k]
+		verts[nv + k] = verts[g] - Vector3(0, depth, 0)
+		normals[nv + k] = normals[g]
+		uvs[nv + k] = uvs[g]
+	indices.append_array(_skirt_indices(per, nv))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
 	tile.arrays = arrays
+
+
+## `count` indices de `w` octets (2 ou 4) à partir de l'octet `at`.
+static func _read_indices(bytes: PackedByteArray, at: int, count: int, w: int) -> PackedInt32Array:
+	if w == 4:
+		return bytes.slice(at, at + 4 * count).to_int32_array()
+	var out := PackedInt32Array()
+	out.resize(count)
+	for k in count:
+		out[k] = bytes.decode_u16(at + 2 * k)
+	return out
 
 
 ## Thread principal : maillage, matériau et nœud de la tuile (caché jusqu'à sélection).
 func _finish(tile: Tile, albedo: Texture2D, normals: Texture2D) -> void:
-	tile.arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tile.arrays)
 	tile.arrays = []
@@ -304,39 +326,13 @@ func _unload_unused() -> void:
 			tile.state = State.NONE
 
 
-# --- Topologie commune ----------------------------------------------------------
+# --- Jupes ----------------------------------------------------------------------
 
-## Indices du tour de la grille, dans le sens horaire vu de dessus (nord vers l'est,
-## puis est vers le sud…) : 4 × cells sommets, chacun une fois.
-static func _perimeter(cells: int) -> PackedInt32Array:
-	var side := cells + 1
-	var p := PackedInt32Array()
-	for i in cells:
-		p.append(i)                                 # bord nord, vers l'est
-	for j in cells:
-		p.append(j * side + cells)                  # bord est, vers le sud
-	for i in range(cells, 0, -1):
-		p.append(cells * side + i)                  # bord sud, vers l'ouest
-	for j in range(cells, 0, -1):
-		p.append(j * side)                          # bord ouest, vers le nord
-	return p
-
-
-## Triangles de la grille puis des jupes. Godot dessine les faces dont les sommets
+## Triangles des jupes : per = sommets du tour (sens horaire vu de dessus), leurs copies
+## abaissées sont numérotées first_skirt + k. Godot dessine les faces dont les sommets
 ## tournent dans le sens horaire vu de la caméra.
-static func _make_indices(cells: int) -> PackedInt32Array:
-	var side := cells + 1
+static func _skirt_indices(per: PackedInt32Array, first_skirt: int) -> PackedInt32Array:
 	var idx := PackedInt32Array()
-	for j in cells:
-		for i in cells:
-			var a := j * side + i      # nord-ouest
-			var b := a + 1             # nord-est
-			var c := a + side          # sud-ouest
-			var d := c + 1             # sud-est
-			# diagonale nord-ouest → sud-est ; horaire vu de dessus (X à droite, Z en bas)
-			idx.append_array([a, b, d, a, d, c])
-	var per := _perimeter(cells)
-	var first_skirt := side * side
 	var m := per.size()
 	for k in m:
 		var p0 := per[k]

@@ -143,7 +143,7 @@ fi
 
 if want godot; then
   step "tuiles du terrain (Godot)" "godot/assets/tiles/tiles.json" \
-    "$DEM30 output/udim/kerguelen_albedo_x4.1034.png scripts/make_tiles.py scripts/dem_to_normalmap.py" \
+    "$DEM30 output/udim/kerguelen_albedo_x4.1034.png scripts/make_tiles.py scripts/dem_to_normalmap.py scripts/rtin.py" \
     "$PY" scripts/make_tiles.py
   # le maillage du .glb est remplacé par les tuiles : seul le LOD 600 (léger) est exporté,
   # pour ses toponymes

@@ -204,6 +204,10 @@ MNT N m au seuil S m, côte au pas de C m : `output/terrain_lodN_rtinS_cC.usdc`,
 sa normal map (`dem_to_normalmap.py --mesh`). Dans Blender :
 `build_scene.py -- --lod 30_rtin20_c60`.
 
+Le jeu Godot s'en sert aussi : `make_tiles.py` simplifie par le même RTIN chacune des
+321 tuiles de son quadtree (257 × 257 sommets), au seuil 0,1 × le pas de la tuile
+([Le maillage de chaque tuile](09-godot.md#le-maillage-de-chaque-tuile-rtin)).
+
 Les figures de cette page : `python scripts/doc_figures.py rtin_decoupe rtin_erreur
 rtin_fissure rtin_passes rtin_seuils rtin_mer rtin_adaptatif rtin_gains` et
 `blender -b --python scripts/doc_renders.py -- rtin_ross`.

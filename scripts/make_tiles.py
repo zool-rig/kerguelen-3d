@@ -5,6 +5,7 @@
     output/udim/kerguelen_albedo_x4.*.png   (albedo 7,5 m, hires_textures.py)
     → godot/assets/tiles/tiles.json
       godot/assets/tiles/L<niveau>/<tx>_<ty>.height   altitudes, float32
+      godot/assets/tiles/L<niveau>/<tx>_<ty>.rtin     maillage RTIN (sommets, triangles, tour)
       godot/assets/tiles/L<niveau>/<tx>_<ty>.jpg      albedo, 1024 × 1024 (+ son .import)
       godot/assets/tiles/L<niveau>/<tx>_<ty>_n.png    normales, 512 × 512 (+ son .import)
       godot/assets/tiles/coast_mask.png               masque terre / mer lissé, 6000 × 6500
@@ -34,6 +35,23 @@ Les sommets i, j = -1 … TILE_CELLS + 1 : la tuile plus un anneau de sommets vo
 calculer des normales sans couture au bord. Valeur (j + 1) · (TILE_CELLS + 3) + (i + 1).
 La mer (altitude < SEA_LEVEL dans le MNT, ou hors du MNT) vaut SEA_DEPTH : la côte plonge
 sous le plan de la mer au lieu de se confondre avec lui.
+
+Maillage : RTIN (rtin.py) sur la grille 257 × 257 des sommets de la tuile, seuil
+RTIN_RATIO × pas (3 m aux feuilles, 96 m à la racine). La sélection des tuiles garde le
+pas sous pixel_error pixels à l'écran (terrain_tiles.gd) : l'erreur du RTIN, ~1,7 × le
+seuil au pire (voir rtin.py), y reste donc sous le pixel. La mer à SEA_DEPTH est plate :
+de grands triangles ; la côte est découpée au pixel près (règle terre / mer de
+compute_errors, sea_level = SEA_LEVEL). Deux tuiles voisines ne choisissent pas les mêmes
+sommets sur leur bord commun : les jupes bouchent ces fissures comme celles entre niveaux.
+
+Fichier .rtin, little-endian, sans compression :
+    u32 nv, nt, np                 sommets, triangles, sommets du tour
+    nv × (u16 i, u16 j)            sommets, dans la grille de la tuile (0 … TILE_CELLS)
+    nt × 3 index                   triangles, sens de Godot (horaire vu de dessus)
+    np × index                     sommets du tour, sens horaire vu de dessus en partant
+                                   du coin nord-ouest (pour les jupes)
+index : u16 si nv ≤ 65 536 (presque toujours), sinon u32. Indices et sommets en u16 :
+~40 Mo pour les 321 tuiles.
 
 Repère Godot (X est, Y haut, -Z nord) : le sommet (0, 0) de la tuile est en
     X = ORIGIN_X + tx · tile_size,  Z = ORIGIN_Z + ty · tile_size
@@ -81,6 +99,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import rtin
 from dem_to_normalmap import read_dem
 
 Image.MAX_IMAGE_PIXELS = None
@@ -101,6 +120,7 @@ SEA_LEVEL = 1.0
 SEA_DEPTH = -20.0
 SEA_ALBEDO = (40, 60, 70)
 COAST_BLUR = 1.0                      # px : écart type du flou du masque de côte
+RTIN_RATIO = 0.1                      # seuil du RTIN, en fraction du pas de la tuile
 
 UDIM_FACTOR = 4                       # texels de l'albedo par pixel du MNT
 UDIM_W, UDIM_H = 6000, 6500           # taille d'une tuile UDIM
@@ -192,6 +212,32 @@ def save_normals(n, path):
     path.with_name(path.name + ".import").write_text(NORMAL_IMPORT_TEMPLATE)
 
 
+def tile_mesh(hh, max_error):
+    """hh : altitudes (TILE_CELLS + 1)² de la tuile → contenu du fichier .rtin (voir l'en-tête)."""
+    errors = rtin.compute_errors(hh, SEA_LEVEL)
+    verts, tris = rtin.extract(errors, max_error)          # verts : (j, i)
+    tris = tris[:, ::-1]                                    # sens de rtin.py → sens de Godot
+    # vérification : horaire vu de dessus (X = i à droite, Z = j vers le bas) ⇔ produit
+    # vectoriel (b - a) × (c - a) > 0 dans le plan (i, j)
+    a, b, c = (verts[tris[:, k]] for k in range(3))
+    cross = (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) - (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1])
+    assert (cross > 0).all(), "triangles RTIN dans le mauvais sens"
+    # tour : abscisse curviligne depuis le coin nord-ouest, sens horaire vu de dessus
+    j, i = verts[:, 0], verts[:, 1]
+    m = TILE_CELLS
+    t = np.select([j == 0, i == m, j == m, i == 0], [i, m + j, 3 * m - i, 4 * m - j], -1)
+    border = np.flatnonzero(t >= 0)
+    perimeter = border[np.argsort(t[border] % (4 * m))]
+    head = np.array([len(verts), len(tris), len(perimeter)], "<u4")
+    index = "<u2" if len(verts) <= 65536 else "<u4"
+    return b"".join([
+        head.tobytes(),
+        verts[:, ::-1].astype("<u2").tobytes(),             # (i, j)
+        tris.astype(index).tobytes(),
+        perimeter.astype(index).tobytes(),
+    ])
+
+
 def normalize(n):
     return n / np.linalg.norm(n, axis=-1, keepdims=True)
 
@@ -214,6 +260,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--levels", type=int, default=6)
     ap.add_argument("--quality", type=int, default=90, help="qualité JPEG de l'albedo")
+    ap.add_argument("--rtin-ratio", type=float, default=RTIN_RATIO,
+                    help="seuil du RTIN en fraction du pas (défaut %(default)s)")
     args = ap.parse_args()
     levels = args.levels
     leaf = levels - 1
@@ -224,10 +272,11 @@ def main():
     g_sea0 = np.where(g == SEA_DEPTH, np.float32(0), g)   # pour les normales
     tiles = {}   # (L, tx, ty) → [min, max]
 
-    # Altitudes : chaque niveau échantillonne le MNT tous les s pixels.
+    # Altitudes et maillages : chaque niveau échantillonne le MNT tous les s pixels.
     for level in range(levels):
         s = 2 ** (leaf - level)
         n_tiles = 2 ** level
+        n_verts = 0
         (OUT / f"L{level}").mkdir(parents=True)
         for ty in range(n_tiles):
             for tx in range(n_tiles):
@@ -243,9 +292,14 @@ def main():
                 if not (full > SEA_LEVEL).any():
                     continue
                 hh.astype("<f4").tofile(OUT / f"L{level}" / f"{tx}_{ty}.height")
+                mesh = tile_mesh(hh[1:-1, 1:-1], args.rtin_ratio * s * DEM_RES)
+                (OUT / f"L{level}" / f"{tx}_{ty}.rtin").write_bytes(mesh)
+                n_verts += int(np.frombuffer(mesh, "<u4", 1)[0])
                 tiles[(level, tx, ty)] = [float(full.min()), float(full.max())]
-        print(f"niveau {level} : pas {s * DEM_RES:.0f} m, "
-              f"{sum(1 for k in tiles if k[0] == level)} tuiles")
+        n = sum(1 for k in tiles if k[0] == level)
+        print(f"niveau {level} : pas {s * DEM_RES:.0f} m, {n} tuiles, "
+              f"{n_verts} sommets RTIN ({100 * n_verts / max(n, 1) / (TILE_CELLS + 1) ** 2:.0f} % "
+              f"de la grille), seuil {args.rtin_ratio * s * DEM_RES:.1f} m")
 
     # Albedo : feuilles depuis les UDIM, puis réduction 2 × 2 vers la racine.
     images = {}
@@ -300,7 +354,7 @@ def main():
     print("masque de côte : coast_mask.png")
 
     index = {
-        "version": 1,
+        "version": 2,
         "levels": levels,
         "tile_cells": TILE_CELLS,
         "texture_px": TEX_PX,
@@ -309,6 +363,7 @@ def main():
         "leaf_spacing": DEM_RES,
         "origin": [ORIGIN_X, ORIGIN_Z],
         "sea_depth": SEA_DEPTH,
+        "rtin_ratio": args.rtin_ratio,
         "tiles": {f"{l}/{x}/{y}": mm for (l, x, y), mm in sorted(tiles.items())},
     }
     (OUT / "tiles.json").write_text(json.dumps(index, indent=1))
