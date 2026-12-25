@@ -10,8 +10,8 @@ extends Node3D
 ##      caméra, dépasse pixel_error pixels à l'écran (et qu'elle a des enfants) ;
 ##   2. on n'affiche les enfants que quand ils sont tous chargés : sinon le parent reste ;
 ##   3. chargement : albedo et normales par ResourceLoader (thread), maillage construit
-##      dans le WorkerThreadPool à partir du .rtin (triangles RTIN) et du .height
-##      (altitudes), puis assemblé sur le thread principal ;
+##      dans le WorkerThreadPool à partir du .rtin (sommets RTIN, altitudes, normales,
+##      triangles), puis assemblé sur le thread principal ;
 ##   4. les tuiles inutilisées depuis UNLOAD_DELAY secondes sont libérées.
 ## Chaque tuile est un RTIN précalculé (make_tiles.py) : grands triangles dans la mer et
 ## sur les pentes régulières, petits dans le relief accidenté et sur la côte.
@@ -77,7 +77,7 @@ func _ready() -> void:
 	var index: Dictionary = JSON.parse_string(
 		FileAccess.get_file_as_string(TILES_DIR + "tiles.json")
 	)
-	assert(index != null and index["version"] == 2, "tiles.json absent ou d'une autre version")
+	assert(index != null and index["version"] == 3, "tiles.json absent ou d'une autre version")
 	_cells = index["tile_cells"]
 	_coast_mask = load(TILES_DIR + index["coast_mask"])
 	_build_tree(index)
@@ -225,22 +225,22 @@ func _drop(tile: Tile) -> bool:
 	return false
 
 
-## Thread de travail : lit le .rtin et le .height, calcule sommets, normales, UV et
+## Thread de travail : lit le .rtin (make_tiles.py), calcule sommets, normales, UV et
 ## jupes (pas d'accès à la scène ici). Sommets en coordonnées locales à la tuile, pour la
 ## précision du float32.
 func _build_arrays(tile: Tile) -> void:
-	var base := TILES_DIR + "L%d/%d_%d" % [tile.level, tile.tx, tile.ty]
-	var h := FileAccess.get_file_as_bytes(base + ".height").to_float32_array()
-	var mesh := FileAccess.get_file_as_bytes(base + ".rtin")
+	var path := TILES_DIR + "L%d/%d_%d.rtin" % [tile.level, tile.tx, tile.ty]
+	var mesh := FileAccess.get_file_as_bytes(path)
 	var nv := mesh.decode_u32(0)
 	var nt := mesh.decode_u32(4)
 	var np := mesh.decode_u32(8)
 	var w := 2 if nv <= 65536 else 4                  # taille d'un indice (u16 ou u32)
-	var tri_at := 12 + 4 * nv                         # après les sommets (2 × u16 chacun)
+	var h_at := 12 + 4 * nv                           # après les sommets (2 × u16 chacun)
+	var n_at := h_at + 4 * nv                         # après les altitudes (f32)
+	var tri_at := n_at + 2 * nv                       # après les normales (2 × i8)
 	var per_at := tri_at + 3 * w * nt
-	var n := _cells + 3            # largeur de la grille .height (tuile + anneau)
+	var h := mesh.slice(h_at, n_at).to_float32_array()
 	var sp := tile.spacing
-	var inv_2sp := 1.0 / (2.0 * sp)
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -250,13 +250,12 @@ func _build_arrays(tile: Tile) -> void:
 	for v in nv:
 		var i := mesh.decode_u16(12 + 4 * v)
 		var j := mesh.decode_u16(14 + 4 * v)
-		var k := (j + 1) * n + (i + 1)
-		verts[v] = Vector3(i * sp, h[k], j * sp)
-		# gradient centré ; j croît vers le sud, donc vers +Z. L'éclairage vient de la
-		# texture de normales (terrain_tile.gdshader) ; celles-ci servent au biais des ombres.
-		normals[v] = Vector3(
-			-(h[k + 1] - h[k - 1]) * inv_2sp, 1.0, -(h[k + n] - h[k - n]) * inv_2sp
-		).normalized()
+		verts[v] = Vector3(i * sp, h[v], j * sp)
+		# L'éclairage vient de la texture de normales (terrain_tile.gdshader) ; celles-ci
+		# servent au biais des ombres.
+		var nx := mesh.decode_s8(n_at + 2 * v) / 127.0
+		var nz := mesh.decode_s8(n_at + 2 * v + 1) / 127.0
+		normals[v] = Vector3(nx, sqrt(maxf(1.0 - nx * nx - nz * nz, 0.0)), nz)
 		uvs[v] = Vector2(i, j) / _cells
 	var indices := _read_indices(mesh, tri_at, 3 * nt, w)
 	# jupes : une copie abaissée de chaque sommet du tour, mêmes normale et UV, et deux

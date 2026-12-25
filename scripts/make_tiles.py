@@ -4,7 +4,6 @@
     data/processed/kerguelen_local_30.tif   (MNT 30 m, build_lods.sh)
     output/udim/kerguelen_albedo_x4.*.png   (albedo 7,5 m, hires_textures.py)
     → godot/assets/tiles/tiles.json
-      godot/assets/tiles/L<niveau>/<tx>_<ty>.height   altitudes, float32
       godot/assets/tiles/L<niveau>/<tx>_<ty>.rtin     maillage RTIN (sommets, triangles, tour)
       godot/assets/tiles/L<niveau>/<tx>_<ty>.jpg      albedo, 1024 × 1024 (+ son .import)
       godot/assets/tiles/L<niveau>/<tx>_<ty>_n.png    normales, 512 × 512 (+ son .import)
@@ -30,11 +29,8 @@ les sommets d'un niveau sont un sous-ensemble de ceux du niveau suivant (pas d'a
 moyennée), les bords de deux tuiles voisines coïncident, et entre deux niveaux il ne manque
 que les sommets intermédiaires (fissures à masquer par des jupes).
 
-Fichier .height : (TILE_CELLS + 3)² float32 little-endian, sans en-tête, ligne 0 au nord.
-Les sommets i, j = -1 … TILE_CELLS + 1 : la tuile plus un anneau de sommets voisins, pour
-calculer des normales sans couture au bord. Valeur (j + 1) · (TILE_CELLS + 3) + (i + 1).
-La mer (altitude < SEA_LEVEL dans le MNT, ou hors du MNT) vaut SEA_DEPTH : la côte plonge
-sous le plan de la mer au lieu de se confondre avec lui.
+Altitudes : la mer (altitude < SEA_LEVEL dans le MNT, ou hors du MNT) vaut SEA_DEPTH : la
+côte plonge sous le plan de la mer au lieu de se confondre avec lui.
 
 Maillage : RTIN (rtin.py) sur la grille 257 × 257 des sommets de la tuile, seuil
 RTIN_RATIO × pas (3 m aux feuilles, 96 m à la racine). La sélection des tuiles garde le
@@ -47,11 +43,17 @@ sommets sur leur bord commun : les jupes bouchent ces fissures comme celles entr
 Fichier .rtin, little-endian, sans compression :
     u32 nv, nt, np                 sommets, triangles, sommets du tour
     nv × (u16 i, u16 j)            sommets, dans la grille de la tuile (0 … TILE_CELLS)
+    nv × f32                       altitude des sommets
+    nv × (i8 nx, i8 nz)            normale des sommets × 127 (ny = √(1 - nx² - nz²)) :
+                                   gradient centré du niveau, calculé avec un anneau de
+                                   sommets voisins pour qu'il n'y ait pas de couture
+                                   entre tuiles ; ne sert qu'au biais des ombres
     nt × 3 index                   triangles, sens de Godot (horaire vu de dessus)
     np × index                     sommets du tour, sens horaire vu de dessus en partant
                                    du coin nord-ouest (pour les jupes)
 index : u16 si nv ≤ 65 536 (presque toujours), sinon u32. Indices et sommets en u16 :
-~40 Mo pour les 321 tuiles.
+75 Mo pour les 321 tuiles (les grilles d'altitudes
+complètes en faisaient 83).
 
 Repère Godot (X est, Y haut, -Z nord) : le sommet (0, 0) de la tuile est en
     X = ORIGIN_X + tx · tile_size,  Z = ORIGIN_Z + ty · tile_size
@@ -212,8 +214,10 @@ def save_normals(n, path):
     path.with_name(path.name + ".import").write_text(NORMAL_IMPORT_TEMPLATE)
 
 
-def tile_mesh(hh, max_error):
-    """hh : altitudes (TILE_CELLS + 1)² de la tuile → contenu du fichier .rtin (voir l'en-tête)."""
+def tile_mesh(ring, spacing, max_error):
+    """ring : altitudes (TILE_CELLS + 3)², tuile + anneau → contenu du fichier .rtin (voir
+    l'en-tête)."""
+    hh = ring[1:-1, 1:-1]
     errors = rtin.compute_errors(hh, SEA_LEVEL)
     verts, tris = rtin.extract(errors, max_error)          # verts : (j, i)
     tris = tris[:, ::-1]                                    # sens de rtin.py → sens de Godot
@@ -228,11 +232,20 @@ def tile_mesh(hh, max_error):
     t = np.select([j == 0, i == m, j == m, i == 0], [i, m + j, 3 * m - i, 4 * m - j], -1)
     border = np.flatnonzero(t >= 0)
     perimeter = border[np.argsort(t[border] % (4 * m))]
+    # altitude et normale des sommets gardés (j, i décalés de 1 dans la grille à anneau)
+    jj, ii = verts[:, 0] + 1, verts[:, 1] + 1
+    heights = ring[jj, ii]
+    dx = (ring[jj, ii + 1] - ring[jj, ii - 1]) / (2 * spacing)     # vers l'est
+    dz = (ring[jj + 1, ii] - ring[jj - 1, ii]) / (2 * spacing)     # vers le sud (+Z)
+    nrm = normalize(np.stack([-dx, np.ones_like(dx), -dz], axis=-1))
+    nxz = np.round(nrm[:, [0, 2]] * 127).astype(np.int8)
     head = np.array([len(verts), len(tris), len(perimeter)], "<u4")
     index = "<u2" if len(verts) <= 65536 else "<u4"
     return b"".join([
         head.tobytes(),
         verts[:, ::-1].astype("<u2").tobytes(),             # (i, j)
+        heights.astype("<f4").tobytes(),
+        nxz.tobytes(),
         tris.astype(index).tobytes(),
         perimeter.astype(index).tobytes(),
     ])
@@ -291,8 +304,7 @@ def main():
                 full = g[j0 + s:j0 + s + TILE_CELLS * s + 1, i0 + s:i0 + s + TILE_CELLS * s + 1]
                 if not (full > SEA_LEVEL).any():
                     continue
-                hh.astype("<f4").tofile(OUT / f"L{level}" / f"{tx}_{ty}.height")
-                mesh = tile_mesh(hh[1:-1, 1:-1], args.rtin_ratio * s * DEM_RES)
+                mesh = tile_mesh(hh, s * DEM_RES, args.rtin_ratio * s * DEM_RES)
                 (OUT / f"L{level}" / f"{tx}_{ty}.rtin").write_bytes(mesh)
                 n_verts += int(np.frombuffer(mesh, "<u4", 1)[0])
                 tiles[(level, tx, ty)] = [float(full.min()), float(full.max())]
@@ -354,7 +366,7 @@ def main():
     print("masque de côte : coast_mask.png")
 
     index = {
-        "version": 2,
+        "version": 3,
         "levels": levels,
         "tile_cells": TILE_CELLS,
         "texture_px": TEX_PX,

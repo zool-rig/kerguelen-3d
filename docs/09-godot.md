@@ -28,7 +28,7 @@ d'où les deux cibles. Ce qu'elle écrit dans `godot/assets/` (non versionné) :
 
 | Commande | Écrit | Pour |
 |---|---|---|
-| `python scripts/make_tiles.py` | `assets/tiles/` (321 tuiles, ~210 Mo, ~1 min) | le terrain ([Le terrain par tuiles](#le-terrain-par-tuiles)) |
+| `python scripts/make_tiles.py` | `assets/tiles/` (321 tuiles, ~145 Mo, ~1 min) | le terrain ([Le terrain par tuiles](#le-terrain-par-tuiles)) |
 | `blender -b --python scripts/export_gltf.py -- --lod 600` | `assets/terrain/kerguelen_lod600.glb` | les toponymes ([Les noms : de l'USD au glTF](#les-noms--de-lusd-au-gltf)) |
 | `python scripts/sea_to_godot.py` | `assets/terrain/kerguelen_sea_dist.png` | la couleur et l'écume de la mer ([La mer](#la-mer)) |
 | `python scripts/dem_to_collision_grid.py` | `assets/terrain/kerguelen_height_120.bin` | l'altitude du sol ([L'altitude du sol](#laltitude-du-sol)) |
@@ -129,8 +129,7 @@ Chaque tuile est rangée dans `godot/assets/tiles/L<niveau>/<x>_<y>.*` :
 
 | Fichier | Contenu |
 |---|---|
-| `.height` | 259 × 259 float32 : les 257 × 257 sommets et un anneau de voisins, pour des normales sans couture aux bords |
-| `.rtin` | le maillage simplifié : sommets gardés (i, j), triangles, sommets du tour (voir plus bas) |
+| `.rtin` | le maillage simplifié : sommets gardés, avec leur altitude et leur normale, triangles, sommets du tour (voir plus bas) |
 | `.jpg` | albedo, 1 024 px. Feuilles : recopié des UDIM 7,5 m ; parents : réduction 2 × 2 de leurs quatre enfants, comme une mipmap |
 | `_n.png` | normales, 512 px (voir plus bas) |
 
@@ -162,8 +161,13 @@ triangle enjamberait une baie. Le calcul prend environ 5 s pour les 321 tuiles (
 numba).
 
 Le fichier `.rtin` (little-endian) : trois u32 (sommets, triangles, sommets du tour),
-puis les sommets en (i, j) u16, les triangles et le tour en u16 (u32 si la tuile
-dépassait 65 536 sommets). Les triangles sont retournés à l'écriture : `rtin.py` les
+puis les sommets en (i, j) u16, leur altitude en float32, leur normale en deux int8
+(nx et nz × 127, Godot reconstruit ny), enfin les triangles et le tour en u16 (u32 si la
+tuile dépassait 65 536 sommets). La normale des sommets est le gradient centré du niveau,
+pris sur un anneau de voisins pour ne pas faire de couture entre tuiles ; elle ne sert
+qu'au biais des ombres, l'éclairage vient de la texture de normales. Seuls les sommets
+gardés sont écrits : 75 Mo pour toutes les tuiles, au lieu de 83 Mo pour les seules
+grilles d'altitudes complètes. Les triangles sont retournés à l'écriture : `rtin.py` les
 oriente comme l'USD (sens trigonométrique vu de dessus), Godot veut le sens horaire. Le
 tour liste les sommets du bord dans l'ordre, pour les jupes.
 
@@ -203,8 +207,7 @@ La texture se charge par `ResourceLoader.load_threaded_request` ; les sommets, n
 et UV se calculent dans une tâche du `WorkerThreadPool`. Seule la création de
 l'`ArrayMesh` et du nœud se fait sur le thread principal. Six chargements au plus en
 même temps, les tuiles grossières puis les plus proches d'abord. Une tuile inutilisée
-depuis 5 s est libérée. Le thread lit le `.rtin` (quels sommets, quels triangles) et le
-`.height` (leur altitude et leur normale).
+depuis 5 s est libérée. Le thread n'a qu'un fichier à lire, le `.rtin`.
 
 ### Les fissures
 
