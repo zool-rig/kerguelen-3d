@@ -150,8 +150,8 @@ if want godot; then
   step "toponymes glTF" "godot/assets/terrain/kerguelen_lod600.glb" \
     "$ROOT_USD output/terrain_lod600.usdc $ALBEDO $WATER scripts/build_scene.py scripts/export_gltf.py" \
     blender -b -q --python scripts/export_gltf.py -- --lod 600
-  step "grille d'altitudes (Godot)" "godot/assets/terrain/kerguelen_height_120.bin" \
-    "data/processed/kerguelen_local_120.tif scripts/dem_to_collision_grid.py scripts/dem_to_normalmap.py" \
+  step "grille d'altitudes (Godot)" "godot/assets/terrain/kerguelen_height_30.bin" \
+    "$DEM30 scripts/dem_to_collision_grid.py scripts/dem_to_normalmap.py" \
     "$PY" scripts/dem_to_collision_grid.py
   step "distance en mer (Godot)" "godot/assets/terrain/kerguelen_sea_dist.png" \
     "$D/sea_dist.tif scripts/sea_to_godot.py" \

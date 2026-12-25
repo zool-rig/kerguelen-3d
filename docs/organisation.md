@@ -89,7 +89,7 @@ kerguelen-3d/
 | `sea_to_godot.py` | distance en mer → texture de la mer pour Godot | [09](09-godot.md) |
 | `make_tiles.py` | MNT 30 m + albedo 7,5 m → quadtree de tuiles et masque de côte pour Godot | [09](09-godot.md) |
 | `minimap_texture.py` | MNT, glaciers, lacs, distance en mer → carte de la minimap | [09](09-godot.md) |
-| `dem_to_collision_grid.py` | MNT 120 m → grille d'altitudes brute pour Godot | [09](09-godot.md) |
+| `dem_to_collision_grid.py` | MNT 30 m → grille d'altitudes pour Godot (int16, décimètres) | [09](09-godot.md) |
 
 ## Figures de la documentation
 

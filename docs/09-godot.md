@@ -31,7 +31,7 @@ d'où les deux cibles. Ce qu'elle écrit dans `godot/assets/` (non versionné) :
 | `python scripts/make_tiles.py` | `assets/tiles/` (321 tuiles, ~145 Mo, ~1 min) | le terrain ([Le terrain par tuiles](#le-terrain-par-tuiles)) |
 | `blender -b --python scripts/export_gltf.py -- --lod 600` | `assets/terrain/kerguelen_lod600.glb` | les toponymes ([Les noms : de l'USD au glTF](#les-noms--de-lusd-au-gltf)) |
 | `python scripts/sea_to_godot.py` | `assets/terrain/kerguelen_sea_dist.png` | la couleur et l'écume de la mer ([La mer](#la-mer)) |
-| `python scripts/dem_to_collision_grid.py` | `assets/terrain/kerguelen_height_120.bin` | l'altitude du sol ([L'altitude du sol](#laltitude-du-sol)) |
+| `python scripts/dem_to_collision_grid.py` | `assets/terrain/kerguelen_height_30.bin` | l'altitude du sol ([L'altitude du sol](#laltitude-du-sol)) |
 | `python scripts/minimap_texture.py` | `assets/terrain/kerguelen_minimap.png` | la minimap |
 | `python scripts/make_icons.py` | `assets/icons/*.png` (~1 s) | les icônes des familles de noms |
 
@@ -366,18 +366,28 @@ La caméra ne traverse pas le relief : elle reste au moins 5 m au-dessus du sol,
 mer. Plutôt qu'une collision avec le maillage (un million de triangles), le jeu lit
 l'altitude dans la grille du MNT : c'est direct, possible partout et sans moteur physique.
 
-`dem_to_collision_grid.py` écrit le MNT 120 m tel quel dans `kerguelen_height_120.bin` :
-des float32 little-endian sans en-tête, 1500 colonnes × 1625 lignes (9,75 Mo), ligne 0 au
-nord, nodata à 0. `Terrain.ground_height(x, z)` y lit les quatre altitudes autour du point
-et interpole entre elles.
+`dem_to_collision_grid.py` écrit le MNT 30 m dans `kerguelen_height_30.bin` : des int16
+little-endian en **décimètres**, sans en-tête, 6000 colonnes × 6500 lignes (78 Mo), ligne
+0 au nord, nodata à 0. L'int16 couvre ± 3 276,7 m au décimètre près : moitié moins de
+mémoire qu'en float32, pour une précision bien meilleure que celle du MNT. `terrain.gd`
+garde le fichier en octets et décode les quatre altitudes autour du point à chaque appel
+(`decode_s16`, 1,4 µs l'appel) : le convertir en tableau de float doublerait la mémoire.
+`Terrain.ground_height(x, z)` interpole ensuite entre ces quatre altitudes.
 
-L'interpolation suit les **triangles du maillage affiché**, sinon les pieds flotteraient
-ou s'enfonceraient. Sur 400 points tirés au hasard (à plus de 30 m d'altitude), l'écart au
-maillage est inférieur à 1 cm ; avec une interpolation bilinéaire, il atteint 6 m. La
-grille correspond au LOD 120 m, donc aux tuiles du niveau 3 : sur les tuiles plus fines,
-le sol affiché peut s'écarter de quelques mètres à quelques dizaines de mètres sur les
-crêtes. Pour le vol, la marge de 5 m suffit le plus souvent ; une grille 30 m (les
-altitudes des feuilles) le corrigerait.
+L'interpolation suit des **triangles** (diagonale nord-ouest → sud-est), comme les
+maillages, et non une interpolation bilinéaire, qui s'en écarterait davantage. La grille
+est celle des tuiles les plus fines, affichées près du sol : sur 2 000 points tirés au
+hasard (à plus de 30 m d'altitude), l'écart au maillage RTIN de ces tuiles est de 0,5 m
+en médiane, 2,5 m pour 99 % des points, 5 m au plus (l'erreur du RTIN lui-même).
+
+| Écart au relief 30 m | Grille 120 m (avant) | Grille 30 m |
+|---|---|---|
+| médiane | 2,4 m | 0,5 m (au maillage RTIN) |
+| 99 % des points | 24 m | 2,5 m |
+| pire cas | 175 m (falaises) | 5 m |
+
+Avec la grille 120 m, le sol réel dépassait le plancher de la caméra (5 m) sur 15 % de
+l'île : on pouvait entrer dans les crêtes en rase-mottes.
 
 ## Les noms : de l'USD au glTF
 
