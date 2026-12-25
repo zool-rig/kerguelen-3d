@@ -592,11 +592,14 @@ python scripts/doc_figures.py godot_vue godot_depart godot_tuiles godot_menu \
 ```
 
 L'animation du README vient de `scripts/doc_godot_video.gd` : un vol de caméra scripté
-en trois plans (le mont Ross, la mer près de l'île Longue, le golfe du Morbihan),
+en quatre plans (l'île entière vue de 90 km puis la descente, le mont Ross, la mer près
+de l'île Longue, le golfe du Morbihan),
 enregistré par le *Movie Maker* de Godot (`--write-movie`). Celui-ci fait avancer le
 temps du jeu d'exactement 1/15 s par image, quelle que soit la durée du rendu : les
 vagues restent fluides même si la machine est lente. Avant chaque plan, la caméra
 attend sur place que les tuiles soient chargées ; ces images d'attente sont retirées.
+À 15 images/s, un plan en rase-mottes doit rester lent : quand le relief proche défile
+de plus de ~10 px par image, il avance par sauts, et ses ombres semblent aller et venir.
 
 ```bash
 rm -rf output/doc_renders/video && mkdir -p output/doc_renders/video

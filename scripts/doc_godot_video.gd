@@ -24,6 +24,15 @@ const LONGUE := Vector3(30855.0, 0.0, 22585.0)
 # Chaque plan : durée (s) et images clés (position, point visé), interpolées en
 # Catmull-Rom (courbe lisse qui passe par toutes les clés).
 var SHOTS := [
+	{   # vue d'ensemble de l'île depuis 90 km, puis descente vers le sud du mont Ross ;
+		# finit sur la première clé du plan suivant, qui enchaîne sans coupure
+		"duration": 8.0,
+		"keys": [
+			[Vector3(0, 90000, 25000), Vector3(0, 0, -8000)],
+			[Vector3(4000, 45000, 75000), Vector3(0, 0, 18000)],
+			[Vector3(8000, 5500, 60000), Vector3(0, 300, 26000)],
+		],
+	},
 	{   # arrivée par le sud sur le mont Ross, puis tour par l'ouest
 		"duration": 11.0,
 		"keys": [
@@ -34,12 +43,14 @@ var SHOTS := [
 			[Vector3(-10500, 2500, 28500), ROSS + Vector3(0, -300, 0)],
 		],
 	},
-	{   # la mer près de l'île Longue : vagues, écume, ressac
-		"duration": 6.0,
+	{   # la mer près de l'île Longue : vagues, écume, ressac. Lent : en rase-mottes, le
+		# relief proche défile vite, et à 15 images/s un pas de plus de ~10 px par image
+		# se voit comme des sauts (le relief et ses ombres semblent avancer et reculer)
+		"duration": 9.0,
 		"keys": [
-			[LONGUE + Vector3(-900, 330, 900), LONGUE + Vector3(-300, 0, -300)],
-			[LONGUE + Vector3(-300, 260, 650), LONGUE + Vector3(200, 0, -350)],
-			[LONGUE + Vector3(400, 220, 500), LONGUE + Vector3(700, 0, -400)],
+			[LONGUE + Vector3(-700, 360, 850), LONGUE + Vector3(-200, 0, -300)],
+			[LONGUE + Vector3(-250, 320, 650), LONGUE + Vector3(200, 0, -350)],
+			[LONGUE + Vector3(200, 300, 540), LONGUE + Vector3(600, 0, -400)],
 		],
 	},
 	{   # le golfe du Morbihan et ses îles, avec leurs noms
