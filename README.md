@@ -20,7 +20,7 @@ et d'**OpenStreetMap**, une chaîne de scripts produit :
 - **un projet Godot** où l'on survole l'île : terrain qui s'affine quand on s'approche
   (jusqu'à 30 m), mer animée, noms des lieux, menu de recherche et vol automatique.
   **[À essayer dans le navigateur](https://zool-rig.github.io/kerguelen-3d/)**
-  (version allégée, ~100 Mo à télécharger, ordinateur avec clavier et souris).
+  (version allégée, ~45 Mo à télécharger, ordinateur avec clavier et souris).
 
 ![L'archipel des Kerguelen vu du sud : la calotte Cook enneigée à gauche, les fjords et la péninsule Courbet à droite](docs/img/kerguelen.jpg)
 

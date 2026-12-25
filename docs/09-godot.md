@@ -448,7 +448,11 @@ Le `.glb` et le cache `godot/.godot/` ne sont pas versionnés.
 ## La version web
 
 `scripts/build_web.sh` exporte le jeu pour le navigateur dans `output/web/`
-(`index.html`, moteur `.wasm` de 40 Mo, données `.pck` de 58 Mo), publié sur GitHub Pages.
+(`index.html`, moteur `.wasm` de 40 Mo, données `.pck` de 58 Mo ; GitHub Pages les envoie
+compressés en gzip : ~45 Mo à télécharger), publié sur
+[GitHub Pages](https://zool-rig.github.io/kerguelen-3d/).
+Mise en ligne : le contenu de `output/web/` (plus un fichier `.nojekyll`) devient l'unique
+commit de la branche `gh-pages`, poussée en force à chaque mise à jour.
 Il faut les modèles d'export de Godot 4.7.2 (*Editor → Manage Export Templates*, ou le
 `.tpz` des releases de Godot dans `~/.local/share/godot/export_templates/4.7.2.stable/`).
 
