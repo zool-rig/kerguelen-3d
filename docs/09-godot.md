@@ -453,6 +453,13 @@ compressés en gzip : ~45 Mo à télécharger), publié sur
 [GitHub Pages](https://zool-rig.github.io/kerguelen-3d/).
 Mise en ligne : le contenu de `output/web/` (plus un fichier `.nojekyll`) devient l'unique
 commit de la branche `gh-pages`, poussée en force à chaque mise à jour.
+
+Un lien vers la page partagé sur un réseau social ou une messagerie s'affiche avec une
+image d'aperçu : balises Open Graph (`og:title`, `og:image`…) ajoutées à l'`index.html`
+par le preset (`html/head_include` dans `export_presets.cfg`), et `preview.jpg`
+(1200 × 630) composée par `web_preview.py` à partir d'une capture de `doc_godot.gd`, avec
+le titre. Le script écrit aussi `output/social_preview.jpg` (1280 × 640) pour l'aperçu
+du dépôt lui-même, à déposer à la main dans *Settings → General → Social preview*.
 Il faut les modèles d'export de Godot 4.7.2 (*Editor → Manage Export Templates*, ou le
 `.tpz` des releases de Godot dans `~/.local/share/godot/export_templates/4.7.2.stable/`).
 

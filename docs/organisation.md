@@ -96,6 +96,7 @@ kerguelen-3d/
 | `minimap_texture.py` | MNT, glaciers, lacs, distance en mer → carte de la minimap | [09](09-godot.md) |
 | `dem_to_collision_grid.py` | MNT 30 m → grille d'altitudes pour Godot (int16, décimètres) | [09](09-godot.md) |
 | `build_web.sh` | export web du projet Godot (copie allégée, sans threads) | [09](09-godot.md) |
+| `web_preview.py` | image d'aperçu des liens (Open Graph) pour la version web et le dépôt | [09](09-godot.md) |
 | `build_release.sh` | archives de la release : USD, Blender, jeu Linux et Windows | ci-dessous |
 
 ## Figures de la documentation

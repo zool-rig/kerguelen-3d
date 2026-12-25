@@ -14,6 +14,9 @@
 #   - grille d'altitudes 60 m (un sommet sur deux, comme les tuiles du niveau 4) au lieu
 #     de 30 m : 19,5 Mo au lieu de 78 ;
 #   - sans les .glb (les toponymes sont dans kerguelen_names.json).
+# Aperçu pour le partage du lien (Open Graph) : balises dans html/head_include
+# (export_presets.cfg), image preview.jpg écrite par web_preview.py à partir d'une
+# capture de doc_godot.gd.
 # Export sans threads (variant/thread_support=false dans export_presets.cfg) : Pages
 # n'envoie pas les en-têtes COOP/COEP qu'exigent les threads WebAssembly. Le rendu web
 # est toujours Compatibility (WebGL 2).
@@ -68,4 +71,10 @@ EOF
 godot --headless --path "$WEB" --import 2>&1 | grep -E "ERROR|WARNING" || true
 godot --headless --path "$WEB" --export-release Web "$PWD/$OUT/index.html" 2>&1 \
   | grep -E "ERROR|WARNING" || true
+if [[ -e output/doc_renders/godot_rtin_a.png ]]; then
+  "$PY" scripts/web_preview.py
+else
+  echo "pas de output/doc_renders/godot_rtin_a.png (doc_godot.gd) : pas d'image d'aperçu" >&2
+fi
+touch "$OUT/.nojekyll"
 ls -la "$OUT"
