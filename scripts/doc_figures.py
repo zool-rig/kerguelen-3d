@@ -2099,6 +2099,26 @@ def fig_godot_tuiles():
     return fig
 
 
+@figure("godot", "godot_rtin")
+def fig_godot_rtin():
+    """Godot : la même vue, rendu normal et maillages RTIN des tuiles en fil de fer."""
+    panels = []
+    for name in ("godot_rtin_a", "godot_rtin_b"):
+        path = RAW_RENDERS / f"{name}.png"
+        if not path.exists():
+            sys.exit(f"{path} manque : godot --path godot -s \"$PWD/scripts/doc_godot.gd\"")
+        im = _crop_frac(Image.open(path).convert("RGB"), (0.2, 0.4, 1, 1))
+        panels.append(im.resize((1800, round(1800 * im.height / im.width)), Image.LANCZOS))
+    fig, axes = plt.subplots(2, 1, figsize=(10, 8.6), layout="constrained")
+    for ax, im, title in zip(axes, panels, [
+            "Rendu normal",
+            "Fil de fer : les triangles RTIN des tuiles (mer masquée)"]):
+        ax.imshow(np.asarray(im))
+        ax.set_title(title, loc="left")
+        ax.axis("off")
+    return fig
+
+
 # Couleurs de LEVEL_COLORS (terrain_tiles.gd)
 TILE_COLORS = [(0.9, 0.3, 0.3), (0.9, 0.6, 0.2), (0.9, 0.9, 0.3),
                (0.3, 0.8, 0.3), (0.3, 0.6, 0.9), (0.7, 0.4, 0.9)]

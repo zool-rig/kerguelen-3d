@@ -150,6 +150,13 @@ tuiles](#choisir-les-tuiles)) : l'erreur du RTIN, au pire ~1,7 × le seuil, y re
 le pixel. Le pas et la règle de sélection ne changent pas, seuls les triangles inutiles
 disparaissent.
 
+![La côte sud du mont Ross en rendu normal, puis en fil de fer](img/godot/godot_rtin.jpg)
+
+*La côte sud du mont Ross vue de 2,6 km d'altitude, en rendu normal puis en fil de fer
+(mer masquée). Les triangles se resserrent sur les crêtes, les falaises et le rivage, et
+s'élargissent sur les replats et le glacier. Au premier plan, tuiles de 30 m de pas ;
+au fond, de 60 et 120 m.*
+
 | Niveau | 0 | 1 | 2 | 3 | 4 | 5 | total |
 |---|---|---|---|---|---|---|---|
 | Seuil | 96 m | 48 m | 24 m | 12 m | 6 m | 3 m | |
@@ -526,15 +533,16 @@ carrés de 10 km (`subdivide_width`, `subdivide_depth` du `PlaneMesh`).
 ## Les images de cette page
 
 `scripts/doc_godot.gd` est un script `SceneTree` : il charge `main.tscn` sans rien
-modifier au projet, pilote la caméra, le menu et le marqueur, affiche les nuages et
-la teinte des tuiles le temps d'une capture, et capture le viewport. Il lui faut un
+modifier au projet, pilote la caméra, le menu et le marqueur, affiche les nuages,
+la teinte des tuiles ou le fil de fer (`Viewport.debug_draw`, albedo gris, sans mer ni
+brouillard) le temps d'une capture, et capture le viewport. Il lui faut un
 écran : la fenêtre s'ouvre puis se ferme seule. Avant chaque capture, il attend que les
 tuiles de la vue soient chargées.
 
 ```bash
 godot --path godot -s "$PWD/scripts/doc_godot.gd"     # → output/doc_renders/godot_*.png
 python scripts/doc_figures.py godot_vue godot_depart godot_tuiles godot_menu \
-    godot_marqueur godot_mer godot_nuages godot_quadtree godot_cote
+    godot_marqueur godot_mer godot_nuages godot_quadtree godot_cote godot_rtin
 ```
 
 L'animation du README vient de `scripts/doc_godot_video.gd` : un vol de caméra scripté

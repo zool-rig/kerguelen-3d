@@ -10,6 +10,9 @@
 #     godot_vue        le mont Ross depuis le sud-est, aide masquée (F1) : noms et icônes
 #     godot_tuiles_a/b la même région de plus haut, sans interface, puis tuiles colorées
 #                      par niveau (F4)
+#     godot_rtin_a/b   la côte sud du mont Ross à 2,6 km : rendu normal, puis fil de fer
+#                      (maillages RTIN des tuiles, albedo gris, sans mer ni
+#                      brouillard)
 #     godot_menu       menu des lieux (Tab) avec une recherche
 #     godot_marqueur   marqueur posé sur le mont Ross
 #     godot_mer        la mer près de l'île Longue : vagues, reflet, écume, ressac
@@ -70,6 +73,31 @@ func wait_tiles(timeout := 30.0) -> void:
 		idle = idle + 1 if tiles._queue.is_empty() and tiles._loading.is_empty() else 0
 
 
+# Fil de fer des tuiles : albedo remplacé par un gris sombre, pour que les arêtes se
+# lisent sur le fond clair ; mer et brouillard retirés. Tout est remis en place ensuite.
+func wire_shot(name: String) -> void:
+	await wait_tiles()
+	var tiles: Node = main.get_node("TerrainTiles")
+	var env: Environment = main.get_node("WorldEnvironment").environment
+	var img := Image.create_empty(4, 4, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.3, 0.3, 0.3))
+	var grey := ImageTexture.create_from_image(img)
+	var saved := {}
+	for tile in tiles._tiles.values():
+		if tile.material:
+			saved[tile] = tile.material.get_shader_parameter("albedo_tex")
+			tile.material.set_shader_parameter("albedo_tex", grey)
+	main.get_node("Sea").visible = false
+	env.fog_enabled = false
+	root.debug_draw = Viewport.DEBUG_DRAW_WIREFRAME
+	await shot(name)
+	root.debug_draw = Viewport.DEBUG_DRAW_DISABLED
+	env.fog_enabled = true
+	main.get_node("Sea").visible = true
+	for tile in saved:
+		tile.material.set_shader_parameter("albedo_tex", saved[tile])
+
+
 func wait(seconds: float) -> void:
 	await create_timer(seconds).timeout
 
@@ -100,6 +128,12 @@ func _run() -> void:
 	tiles.debug_levels = true
 	await shot("godot_tuiles_b")
 	tiles.debug_levels = false
+
+	place_camera(ROSS + Vector3(6000, 800, 9000), ROSS + Vector3(0, -900, 0))
+	await wait(1.0)
+	await shot("godot_rtin_a")
+	await wire_shot("godot_rtin_b")
+
 	minimap.visible = true
 	main.get_node("Locations").visible = true
 
