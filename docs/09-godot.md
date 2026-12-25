@@ -246,10 +246,14 @@ d'après `coast_mask.png` (écrit par `make_tiles.py`) :
   le seuil 0,5 passe toujours entre les deux (ni îlot d'un pixel ni chenal étroit
   perdus) ;
 - **le terrain** (`terrain_tile.gdshader`) élimine ses pixels que le masque met en mer,
-  sous `coast_cut_height` (8 m sur les feuilles, davantage sur les tuiles grossières,
-  dont les triangles débordent plus). Le seuil évite de trouer les falaises ; les tuiles
-  sont rendues des deux côtés pour qu'une fente au pied d'une paroi montre son envers
-  plutôt que le ciel ;
+  sous `coast_cut_height` (la moitié du pas, 8 m au moins : 15 m sur les feuilles,
+  davantage sur les tuiles grossières, dont les triangles débordent plus). Le seuil
+  évite de trouer les falaises ; les tuiles sont rendues des deux côtés pour qu'une fente
+  au pied d'une paroi montre son envers plutôt que le ciel. Le masque est lu pour tous
+  les pixels, avant le test de hauteur : lu seulement sous le seuil (dans une branche),
+  le GPU calculait mal le niveau de mipmap des blocs de 2 × 2 pixels à cheval sur
+  `coast_cut_height`, lisait une mipmap grossière qui passait sous 0,5, et éliminait une
+  ligne de pointillés le long de cette courbe de niveau ;
 - **la mer** (`sea.gdshader`) s'élimine là où le masque met de la terre, à moins de
   60 m de la côte (plus loin, les mipmaps du masque lues au bord de l'emprise
   éliminaient la mer en deux traits). Près du rivage, elle estime la distance à la côte
@@ -308,8 +312,13 @@ intermédiaires au bord) dans `assets/tiles/lake_mask.png`, à la même emprise 
 
 - la **rugosité** : 0,9 au sol, 0,05 sur l'eau, comme le matériau USD
   ([07-usd.md](07-usd.md)) ;
-- la **normale** : verticale sur l'eau (la texture de normales garde sinon le petit
-  relief du MNT autour des berges).
+- la **normale** : celle de l'eau, verticale (la texture de normales garde sinon le
+  petit relief du MNT autour des berges), plus des **rides**. Ce sont deux couches de la
+  texture de vagues de la mer (`wave_normal_tex` de `main.tscn`, passée par
+  `TerrainTiles.wave_normal`), plus petites (37 et 11 m par répétition) et plus lentes
+  (1,2 et 0,6 m/s) qu'en mer, qui glissent dans deux directions. Elles s'effacent entre
+  300 m et 6 km : au loin, le lac redevient un miroir du ciel, et la texture ne
+  scintille pas.
 
 Le masque est resserré par `smoothstep(0,35, 0,65)` : de près, la rive suit sa ligne 0,5
 au lieu d'un dégradé de 30 m. Un seul masque de 6 000 × 6 500 px (39 Mo sans perte en

@@ -34,6 +34,8 @@ const LEVEL_COLORS: Array[Color] = [
 ## Terrain glTF remplacé : ses maillages sont supprimés au démarrage (on garde ses nœuds
 ## de toponymes et le script terrain.gd).
 @export var replaces: Node3D
+## Normales des rides des lacs (main.tscn : la texture de vagues de la mer).
+@export var wave_normal: Texture2D
 ## Teinte chaque tuile selon son niveau (touche F4).
 @export var debug_levels := false:
 	set(v):
@@ -301,6 +303,7 @@ func _finish(tile: Tile, albedo: Texture2D, normals: Texture2D) -> void:
 	tile.material.set_shader_parameter("normal_tex", normals)
 	tile.material.set_shader_parameter("coast_mask", _coast_mask)
 	tile.material.set_shader_parameter("lake_mask", _lake_mask)
+	tile.material.set_shader_parameter("wave_normal", wave_normal)
 	# rivage tracé par le shader sous cette hauteur : de loin, les grands triangles
 	# côtiers débordent davantage du rivage, et plus haut
 	tile.material.set_shader_parameter("coast_cut_height", maxf(8.0, tile.spacing * 0.5))
