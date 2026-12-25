@@ -28,7 +28,8 @@ kerguelen-3d/
 │   ├── udim/                              # mêmes textures en tuiles UDIM, 10 m et 7,5 m → 05
 │   ├── doc_renders/                       # rendus et captures bruts pour la doc (voir plus bas)
 │   ├── web_project/                       # copie allégée de godot/ pour l'export web (build_web.sh) → 09
-│   └── web/                               # version web exportée (GitHub Pages)      → 09
+│   ├── web/                               # version web exportée (GitHub Pages)      → 09
+│   └── release/                           # archives de la release GitHub (build_release.sh)
 ├── docs/                                  # documentation (index : docs/README.md)
 │   ├── 01-mnt.md … 09-godot.md            # pages, dans l'ordre de lecture
 │   ├── glossaire.md, installation.md, organisation.md, sources.md
@@ -95,6 +96,7 @@ kerguelen-3d/
 | `minimap_texture.py` | MNT, glaciers, lacs, distance en mer → carte de la minimap | [09](09-godot.md) |
 | `dem_to_collision_grid.py` | MNT 30 m → grille d'altitudes pour Godot (int16, décimètres) | [09](09-godot.md) |
 | `build_web.sh` | export web du projet Godot (copie allégée, sans threads) | [09](09-godot.md) |
+| `build_release.sh` | archives de la release : USD, Blender, jeu Linux et Windows | ci-dessous |
 
 ## Figures de la documentation
 
@@ -114,6 +116,20 @@ WebP pour l'animation du README).
 
 `doc_screens.py` et `doc_godot.gd` ouvrent une vraie fenêtre (il faut un écran), qui se
 ferme seule. Chaque page indique à sa fin la commande qui refait ses figures.
+
+## Release
+
+`scripts/build_release.sh [VERSION]` (après `build_all.sh all`) écrit dans
+`output/release/` quatre archives, chacune avec `LICENSE` et `ATTRIBUTION.txt` (sources
+des données et licences, dont l'ODbL des toponymes) :
+
+- `kerguelen-usd-VERSION.zip` : `kerguelen.usda` et tout ce qu'il référence (le script
+  vérifie chaque chemin `@./…@`) ;
+- `kerguelen-blender-VERSION.zip` : la scène, textures empaquetées dans le `.blend` ;
+- `kerguelen-godot-{linux,windows}-VERSION.zip` : exports du projet Godot (presets
+  `Linux` et `Windows` de `godot/export_presets.cfg`, sans les `.glb`).
+
+Publication : `gh release create VERSION output/release/*.zip --notes-file …`.
 
 ## Versionné ou non
 

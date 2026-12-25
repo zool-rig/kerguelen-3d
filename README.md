@@ -64,9 +64,21 @@ Chaque étape a sa page dans [docs/](docs/README.md), à lire dans l'ordre :
 Un [glossaire](docs/glossaire.md) explique les termes (MNT, LOD, UDIM, splat map,
 payload…).
 
+## Télécharger
+
+Les résultats sont prêts à l'emploi dans la
+[dernière release](https://github.com/zool-rig/kerguelen-3d/releases/latest), sans rien
+installer d'autre :
+
+| Archive | Contenu |
+|---|---|
+| `kerguelen-usd` (~640 Mo) | `kerguelen.usda` : maillages 30, 60, 120, 600 m et RTIN (variantSet `lod`), textures 30 m, 10 m et 7,5 m en UDIM (variantSet `textures`), normal maps, ~1 200 toponymes |
+| `kerguelen-blender` (~80 Mo) | `kerguelen.blend` : maillage 120 m, textures 30 m empaquetées, toponymes |
+| `kerguelen-godot-linux`, `-windows` (~190 Mo) | le jeu complet (terrain jusqu'à 30 m) : décompresser, lancer `Kerguelen.x86_64` ou `Kerguelen.exe` |
+
 ## Installation
 
-Il faut **GDAL ≥ 3.8** (outils en ligne de commande) et **Python 3**, plus, selon
+Pour tout régénérer à partir des données brutes, il faut **GDAL ≥ 3.8** (outils en ligne de commande) et **Python 3**, plus, selon
 l'usage, **Blender 5.3** et **Godot 4.7**.
 
 ```bash
