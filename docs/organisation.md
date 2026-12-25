@@ -57,7 +57,7 @@ kerguelen-3d/
 ├── scripts/                               # voir le tableau ci-dessous
 ├── tests/                                 # pytest : python -m pytest tests -q (rtin.py)
 ├── requirements.txt
-├── CLAUDE.md                              # contexte du projet pour Claude Code
+├── LICENSE                                # MIT (code) ; données : voir docs/sources.md
 └── README.md
 ```
 
@@ -113,7 +113,7 @@ ferme seule. Chaque page indique à sa fin la commande qui refait ses figures.
 ## Versionné ou non
 
 Versionnés : `scripts/`, `tests/`, `godot/` (sans les assets générés), `docs/` (figures
-comprises), `requirements.txt`, `README.md`, `CLAUDE.md`.
+comprises), `requirements.txt`, `README.md`, `LICENSE`.
 
 Non versionnés (voir `.gitignore`) :
 

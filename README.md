@@ -86,3 +86,9 @@ Copernicus DEM GLO-30 (© DLR, © Airbus, programme Copernicus), OpenStreetMap
 
 Le dépôt ne contient que le code et la documentation : les données se téléchargent, tout
 le reste se régénère avec les scripts.
+
+## Licence
+
+Code et documentation : [MIT](LICENSE). Les données dérivées (maillages, textures,
+toponymes) restent soumises aux licences de leurs sources : en particulier, les toponymes,
+glaciers et lacs tirés d'OpenStreetMap sont sous ODbL. Voir [docs/sources.md](docs/sources.md).

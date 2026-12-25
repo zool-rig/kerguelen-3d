@@ -17,7 +17,7 @@ Usage :
 Dépendances : rasterio, numpy (déjà installées pour tif_to_usd.py) ; usd-core et numba
 pour --mesh.
 
-Hypothèses (voir CLAUDE.md) :
+Hypothèses (voir docs/04-normal-map.md) :
     - Les deux MNT ont la même projection et la même emprise (-te), seule la
       résolution change. Le maillage a été généré par tif_to_usd.py sur le MNT
       grossier, avec les UVs « centre de pixel » : u = (i + 0.5) / cols.

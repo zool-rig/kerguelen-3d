@@ -28,3 +28,6 @@ godot/assets/icons/
 
 # Godot : quadtree de tuiles (scripts/make_tiles.py)
 godot/assets/tiles/
+
+# Notes de travail locales
+CLAUDE.md
